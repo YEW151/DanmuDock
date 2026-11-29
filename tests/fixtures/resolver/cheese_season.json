@@ -1,0 +1,45 @@
+{
+ "code": 0,
+ "data": {
+  "season_id": 718743221,
+  "title": "AI+自动化测试：从零基础到项目实战（含指导）",
+  "episodes": [
+   {
+    "id": 1451035,
+    "cid": 43622139983,
+    "title": "【大纲】课程介绍与演示",
+    "status": 1,
+    "aid": 113894966169379,
+    "catalogue_index": 1,
+    "duration": 1267
+   },
+   {
+    "id": 1456452,
+    "cid": 28209316787,
+    "title": "【框架封装】为什么要封装自动化测试框架",
+    "status": 1,
+    "aid": 113944156963481,
+    "catalogue_index": 3,
+    "duration": 1177
+   },
+   {
+    "id": 1451037,
+    "cid": 28095218756,
+    "title": "【概述】什么是自动化测试",
+    "status": 2,
+    "aid": 113894966234711,
+    "catalogue_index": 1,
+    "duration": 760
+   },
+   {
+    "id": 1451048,
+    "cid": 28095417490,
+    "title": "【Python基础】Python的安装及配置",
+    "status": 2,
+    "aid": 113895016501183,
+    "catalogue_index": 1,
+    "duration": 888
+   }
+  ]
+ }
+}

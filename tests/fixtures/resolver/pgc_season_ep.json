@@ -1,0 +1,387 @@
+{
+ "code": 0,
+ "result": {
+  "media_id": 489152079,
+  "season_id": 324706,
+  "title": "好奇心俱乐部（ Question Club）",
+  "episodes": [
+   {
+    "id": 7332806,
+    "cid": 43149165350,
+    "title": "1",
+    "long_title": "为什么橙子里会有籽儿",
+    "aid": 117523190123990,
+    "bvid": "BV1sbxF6CEs2",
+    "status": 2,
+    "duration": 482000
+   },
+   {
+    "id": 7332807,
+    "cid": 43149165601,
+    "title": "2",
+    "long_title": "怎样才能交到朋友",
+    "aid": 117523190189534,
+    "bvid": "BV1ybxF6CE9e",
+    "status": 2,
+    "duration": 482000
+   },
+   {
+    "id": 7332808,
+    "cid": 43149164796,
+    "title": "3",
+    "long_title": "为什么要把食物放进冰箱呢",
+    "aid": 117523190188503,
+    "bvid": "BV11bxF6CEGn",
+    "status": 13,
+    "duration": 486000
+   },
+   {
+    "id": 7332809,
+    "cid": 43149164852,
+    "title": "4",
+    "long_title": "电脑病毒是什么",
+    "aid": 117523206899486,
+    "bvid": "BV1xtxF65Eoy",
+    "status": 13,
+    "duration": 489000
+   },
+   {
+    "id": 7332810,
+    "cid": 43149100731,
+    "title": "5",
+    "long_title": "我可以不睡觉吗",
+    "aid": 117523206901036,
+    "bvid": "BV1xtxF65EGt",
+    "status": 13,
+    "duration": 481000
+   },
+   {
+    "id": 7332811,
+    "cid": 43149101444,
+    "title": "6",
+    "long_title": "冰山会不会漂到附近的河里",
+    "aid": 117523206900012,
+    "bvid": "BV1xtxF65EhT",
+    "status": 13,
+    "duration": 465000
+   },
+   {
+    "id": 7332812,
+    "cid": 43149102280,
+    "title": "7",
+    "long_title": "为什么有人要吃胡椒",
+    "aid": 117523190122476,
+    "bvid": "BV1xbxF6CE3B",
+    "status": 13,
+    "duration": 485000
+   },
+   {
+    "id": 7332813,
+    "cid": 43149101220,
+    "title": "8",
+    "long_title": "为什么轮子是圆的",
+    "aid": 117523190319615,
+    "bvid": "BV1xbxF6yEgq",
+    "status": 13,
+    "duration": 484000
+   },
+   {
+    "id": 7332814,
+    "cid": 43149102862,
+    "title": "9",
+    "long_title": "我们能从天上摘下一颗星星吗",
+    "aid": 117523206965022,
+    "bvid": "BV12txF65Ex6",
+    "status": 13,
+    "duration": 485000
+   },
+   {
+    "id": 7332815,
+    "cid": 43149101526,
+    "title": "10",
+    "long_title": "为什么我们会打喷嚏",
+    "aid": 117523190319602,
+    "bvid": "BV1xbxF6yEgk",
+    "status": 13,
+    "duration": 486000
+   },
+   {
+    "id": 7332909,
+    "cid": 43149102900,
+    "title": "11",
+    "long_title": "太阳晚上藏到哪里去了",
+    "aid": 117523190120695,
+    "bvid": "BV1xbxF6CELQ",
+    "status": 13,
+    "duration": 485000
+   },
+   {
+    "id": 7332910,
+    "cid": 43149101495,
+    "title": "12",
+    "long_title": "为什么有时候我会难过呢",
+    "aid": 117523206897706,
+    "bvid": "BV14txF65EwR",
+    "status": 13,
+    "duration": 486000
+   },
+   {
+    "id": 7332911,
+    "cid": 43149100342,
+    "title": "13",
+    "long_title": "那么多恐龙都去哪儿了",
+    "aid": 117523206897681,
+    "bvid": "BV14txF65Ew5",
+    "status": 13,
+    "duration": 486000
+   },
+   {
+    "id": 7332912,
+    "cid": 43149164695,
+    "title": "14",
+    "long_title": "为什么外星人不来找我们",
+    "aid": 117523190123222,
+    "bvid": "BV1sbxF6CEmD",
+    "status": 13,
+    "duration": 489000
+   },
+   {
+    "id": 7332913,
+    "cid": 43149100573,
+    "title": "15",
+    "long_title": "谁发明了字母 怎么发明的",
+    "aid": 117523206964998,
+    "bvid": "BV12txF65E4N",
+    "status": 13,
+    "duration": 504000
+   },
+   {
+    "id": 7332914,
+    "cid": 43149102100,
+    "title": "16",
+    "long_title": "为什么苍蝇不会从天花板上掉下来",
+    "aid": 117523190122489,
+    "bvid": "BV1xbxF6CE3j",
+    "status": 13,
+    "duration": 486000
+   },
+   {
+    "id": 7332915,
+    "cid": 43149101283,
+    "title": "17",
+    "long_title": "是谁最早发明了乐器",
+    "aid": 117523206966560,
+    "bvid": "BV11txF65Ert",
+    "status": 13,
+    "duration": 485000
+   },
+   {
+    "id": 7332916,
+    "cid": 43149102513,
+    "title": "18",
+    "long_title": "为什么斑马会有条纹",
+    "aid": 117523206964996,
+    "bvid": "BV12txF65E4T",
+    "status": 13,
+    "duration": 490000
+   },
+   {
+    "id": 7332917,
+    "cid": 43149101248,
+    "title": "19",
+    "long_title": "巧克力是从哪儿来的",
+    "aid": 117523190254565,
+    "bvid": "BV1NbxF6yEDZ",
+    "status": 13,
+    "duration": 490000
+   },
+   {
+    "id": 7332918,
+    "cid": 43149102886,
+    "title": "20",
+    "long_title": "怎么抓住一朵云",
+    "aid": 117523206964769,
+    "bvid": "BV12txF65Epg",
+    "status": 13,
+    "duration": 482000
+   },
+   {
+    "id": 7332919,
+    "cid": 43149101686,
+    "title": "21",
+    "long_title": "沙子是什么组成的",
+    "aid": 117523190189028,
+    "bvid": "BV11bxF6CEpA",
+    "status": 13,
+    "duration": 483000
+   },
+   {
+    "id": 7332920,
+    "cid": 43149102693,
+    "title": "22",
+    "long_title": "为什么轮船不会沉",
+    "aid": 117523206965524,
+    "bvid": "BV11txF65EfH",
+    "status": 13,
+    "duration": 489000
+   },
+   {
+    "id": 7332921,
+    "cid": 43149102246,
+    "title": "23",
+    "long_title": "为什么会刮风呢",
+    "aid": 117523190122485,
+    "bvid": "BV1xbxF6CE3b",
+    "status": 13,
+    "duration": 489000
+   }
+  ],
+  "section": [
+   {
+    "title": "花絮",
+    "episodes": [
+     {
+      "id": 6549961,
+      "cid": 42337501852,
+      "title": "预告",
+      "long_title": "",
+      "aid": 117359360672776,
+      "bvid": "BV1KpaZ6xEJB",
+      "status": 2,
+      "duration": 34000
+     },
+     {
+      "id": 7156121,
+      "cid": 42947841476,
+      "title": "1",
+      "long_title": "到底是谁规定上学一定要这么早的？！",
+      "aid": 117482991917121,
+      "bvid": "BV11gn16REsE",
+      "status": 2,
+      "duration": 27000
+     },
+     {
+      "id": 7156122,
+      "cid": 42947971932,
+      "title": "2",
+      "long_title": "你知道为什么一紧张，手心就直冒汗？",
+      "aid": 117482991917043,
+      "bvid": "BV11gn16RER5",
+      "status": 2,
+      "duration": 22000
+     },
+     {
+      "id": 7226351,
+      "cid": 42948103293,
+      "title": "3",
+      "long_title": "温暖的阳光原来是这样滋养地球的！！",
+      "aid": 117483025535007,
+      "bvid": "BV1NVn169EPZ",
+      "status": 2,
+      "duration": 31000
+     },
+     {
+      "id": 7226352,
+      "cid": 42948168652,
+      "title": "4",
+      "long_title": "梦里建造稀奇古怪的世界？揭秘你的梦境！",
+      "aid": 117483025471165,
+      "bvid": "BV1yVn16XEsv",
+      "status": 2,
+      "duration": 36000
+     },
+     {
+      "id": 7226588,
+      "cid": 42948037719,
+      "title": "5",
+      "long_title": "如果这个世界没有数字…那会是什么样子？",
+      "aid": 117483008692623,
+      "bvid": "BV12un16xEmb",
+      "status": 2,
+      "duration": 25000
+     },
+     {
+      "id": 7371868,
+      "cid": 42948234340,
+      "title": "6",
+      "long_title": " 天气一热就满头大汗？汗水是怎么来的？",
+      "aid": 117483042248263,
+      "bvid": "BV11Gn16WEug",
+      "status": 2,
+      "duration": 36000
+     },
+     {
+      "id": 7422344,
+      "cid": 43151788933,
+      "title": "7",
+      "long_title": "把食物放冰箱防坏人偷？一起来揭秘撒哈拉沙漠的实验结果！",
+      "aid": 117523726995964,
+      "bvid": "BV1D6sf6jEa2",
+      "status": 2,
+      "duration": 59000
+     },
+     {
+      "id": 7906722,
+      "cid": 43352457998,
+      "title": "8",
+      "long_title": "为什么一周有7天？为什么星期一总是要来？",
+      "aid": 117563421888711,
+      "bvid": "BV1ed4b6rEYs",
+      "status": 2,
+      "duration": 78000
+     },
+     {
+      "id": 7906723,
+      "cid": 43352523708,
+      "title": "9",
+      "long_title": "春夏秋冬四季轮转！是谁在背后施展了这神奇的魔法？",
+      "aid": 117563438734186,
+      "bvid": "BV1RR4b6GEs8",
+      "status": 2,
+      "duration": 116000
+     },
+     {
+      "id": 7906724,
+      "cid": 43352589227,
+      "title": "10",
+      "long_title": "电脑真的会像人类一样思考吗？",
+      "aid": 117563455511049,
+      "bvid": "BV1gp4b6NExs",
+      "status": 2,
+      "duration": 90000
+     },
+     {
+      "id": 7906725,
+      "cid": 43352654522,
+      "title": "11",
+      "long_title": "红绿灯是由一群神秘的交通小精灵在操控？",
+      "aid": 117563472353047,
+      "bvid": "BV1an4b6iEFZ",
+      "status": 2,
+      "duration": 77000
+     },
+     {
+      "id": 7906726,
+      "cid": 43352722261,
+      "title": "12",
+      "long_title": "气球为什么能飘起来？",
+      "aid": 117563472285879,
+      "bvid": "BV13n4b6iEem",
+      "status": 2,
+      "duration": 91000
+     },
+     {
+      "id": 8023852,
+      "cid": 43352787748,
+      "title": "13",
+      "long_title": "看一眼手机，手机就能认出你并解锁！这是魔法吗？",
+      "aid": 117563489064791,
+      "bvid": "BV1ux4b6AEnZ",
+      "status": 2,
+      "duration": 94000
+     }
+    ]
+   }
+  ]
+ }
+}

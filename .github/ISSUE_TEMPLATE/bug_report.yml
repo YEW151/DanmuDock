@@ -1,0 +1,89 @@
+name: Bug report
+description: 报告一个可复现的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提之前请先看仓库里的 FAQ 和日志；**不要贴 token、带签名的 URL 或未脱敏的完整日志**。
+  - type: input
+    id: version
+    attributes:
+      label: DanmuDock 版本
+      placeholder: 0.6.1
+    validations:
+      required: true
+  - type: dropdown
+    id: play_mode
+    attributes:
+      label: 播放方式
+      options:
+        - 手机投屏（DLNA / B 站 App）
+        - 本地视频
+        - 两者同时
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: Windows 11 23H2
+    validations:
+      required: true
+  - type: input
+    id: potplayer
+    attributes:
+      label: PotPlayer 版本
+      placeholder: 1.7.22077
+  - type: input
+    id: macast
+    attributes:
+      label: Macast 版本
+      placeholder: v0.7
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 投屏 ...
+        2. 点“弹” ...
+        3. 加载 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 有截图/录屏更好
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 出现频率
+      options:
+        - 每次
+        - 偶发
+        - 只出现一次
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（已脱敏）
+      description: 助手日志 `%LOCALAPPDATA%\\DanmuDock\\logs\\bili_helper.log`；插件日志 `%LOCALAPPDATA%\\xfangfang\\Macast\\potplayer_debug.log`
+      render: shell
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 确认
+      options:
+        - label: 我已阅读 FAQ，并搜索过已有 Issue
+          required: true
+        - label: 我已删除 token、签名 URL、内网 IP 等敏感信息
+          required: true

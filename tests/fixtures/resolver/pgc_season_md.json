@@ -1,0 +1,1707 @@
+{
+ "code": 0,
+ "result": {
+  "media_id": 28222083,
+  "season_id": 28324,
+  "title": "犬夜叉",
+  "episodes": [
+   {
+    "id": 289986,
+    "cid": 126445964,
+    "title": "1",
+    "long_title": "穿越时空的少女与被封印的少年",
+    "aid": 73933928,
+    "bvid": "BV1vE411b7ke",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289987,
+    "cid": 126446040,
+    "title": "2",
+    "long_title": "抢夺四魂之玉的妖怪",
+    "aid": 719339486,
+    "bvid": "BV18Q4y1v7Ra",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289988,
+    "cid": 126446167,
+    "title": "3",
+    "long_title": "从食骨之井返回现代",
+    "aid": 976821242,
+    "bvid": "BV1344y1Y7mk",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289989,
+    "cid": 126446279,
+    "title": "4",
+    "long_title": "逆发妖魔，结罗",
+    "aid": 891803022,
+    "bvid": "BV1KP4y1L7mx",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289990,
+    "cid": 126446350,
+    "title": "5",
+    "long_title": "战栗的贵公子，杀生丸",
+    "aid": 209289773,
+    "bvid": "BV1Jh41147dh",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289991,
+    "cid": 126446422,
+    "title": "6",
+    "long_title": "阴森森的妖刀，铁碎牙",
+    "aid": 976854801,
+    "bvid": "BV1H44y1Y7jd",
+    "status": 2,
+    "duration": 1447165
+   },
+   {
+    "id": 289992,
+    "cid": 126446539,
+    "title": "7",
+    "long_title": "激烈对决！杀生丸VS铁碎牙",
+    "aid": 891838583,
+    "bvid": "BV1qP4y1G7uE",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289993,
+    "cid": 126446635,
+    "title": "8",
+    "long_title": "妖怪殿下，九九蟾蜍",
+    "aid": 379343494,
+    "bvid": "BV1df4y1N71H",
+    "status": 2,
+    "duration": 1447165
+   },
+   {
+    "id": 289994,
+    "cid": 126446709,
+    "title": "9",
+    "long_title": "七宝登场！雷兽兄弟 飞天、满天！",
+    "aid": 849293869,
+    "bvid": "BV1sL4y1i7zQ",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289995,
+    "cid": 126446785,
+    "title": "10",
+    "long_title": "妖刀激战！雷击刃VS铁碎牙",
+    "aid": 591788221,
+    "bvid": "BV14q4y1676S",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289996,
+    "cid": 126446843,
+    "title": "11",
+    "long_title": "在现代复活的诅咒面具",
+    "aid": 719328537,
+    "bvid": "BV1bQ4y1v7Fw",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289997,
+    "cid": 126446960,
+    "title": "12",
+    "long_title": "崇妖童灵与小小恶灵",
+    "aid": 591757611,
+    "bvid": "BV1bq4y167qY",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289998,
+    "cid": 126447034,
+    "title": "13",
+    "long_title": "新月之谜，黑发的犬夜叉",
+    "aid": 251813579,
+    "bvid": "BV1ZY411x7rZ",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 289999,
+    "cid": 126447149,
+    "title": "14",
+    "long_title": "桔梗的灵骨被窃走了",
+    "aid": 209354124,
+    "bvid": "BV1th41147sy",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290000,
+    "cid": 126447240,
+    "title": "15",
+    "long_title": "悲运的巫女，桔梗复活",
+    "aid": 721846960,
+    "bvid": "BV1VS4y1R7Go",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290001,
+    "cid": 126447340,
+    "title": "16",
+    "long_title": "右手风穴，不良法师弥勒",
+    "aid": 209344561,
+    "bvid": "BV1xh41147Lj",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290002,
+    "cid": 126447436,
+    "title": "17",
+    "long_title": "地狱画师被肮脏的墨",
+    "aid": 379340738,
+    "bvid": "BV1Rf4y1N77J",
+    "status": 2,
+    "duration": 1447165
+   },
+   {
+    "id": 290003,
+    "cid": 126447580,
+    "title": "18",
+    "long_title": "奈落与杀生丸联手出击",
+    "aid": 379298383,
+    "bvid": "BV1Yf4y1M7Z9",
+    "status": 2,
+    "duration": 1447165
+   },
+   {
+    "id": 290004,
+    "cid": 126447728,
+    "title": "19",
+    "long_title": "回去吧，戈薇！回到你自己的时代！",
+    "aid": 849305053,
+    "bvid": "BV1jL4y1i77q",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290005,
+    "cid": 126447832,
+    "title": "20",
+    "long_title": "卑鄙的野盗，鬼蜘蛛之谜",
+    "aid": 634253353,
+    "bvid": "BV1Db4y1t7xG",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290006,
+    "cid": 126447997,
+    "title": "21",
+    "long_title": "揭开奈落的真面目！桔梗的灵魂 上篇",
+    "aid": 591752318,
+    "bvid": "BV1Lq4y167x6",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290007,
+    "cid": 126448085,
+    "title": "22",
+    "long_title": "揭开奈落的真面目！桔梗的灵魂 下篇",
+    "aid": 721806891,
+    "bvid": "BV1DS4y197ws",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290008,
+    "cid": 126448256,
+    "title": "23",
+    "long_title": "戈薇的声音与桔梗的吻",
+    "aid": 976832398,
+    "bvid": "BV1K44y1Y7wu",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290009,
+    "cid": 126448334,
+    "title": "24",
+    "long_title": "神奇驱魔师，珊瑚登场",
+    "aid": 764268968,
+    "bvid": "BV1Gr4y1k7Ka",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290010,
+    "cid": 126448404,
+    "title": "25",
+    "long_title": "破解奈落的诡计",
+    "aid": 676762478,
+    "bvid": "BV1MU4y1u7MV",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290011,
+    "cid": 126448494,
+    "title": "26",
+    "long_title": "终于解开四魂之玉之谜",
+    "aid": 336789790,
+    "bvid": "BV1PR4y1b7pk",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290012,
+    "cid": 126448552,
+    "title": "27",
+    "long_title": "水神支配的黑暗湖",
+    "aid": 336811105,
+    "bvid": "BV1FR4y1b7nv",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290013,
+    "cid": 126448630,
+    "title": "28",
+    "long_title": "陷入残酷陷阱的弥勒",
+    "aid": 806779790,
+    "bvid": "BV1k34y1d7pH",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290014,
+    "cid": 126448735,
+    "title": "29",
+    "long_title": "珊瑚的苦恼与琥珀的命运",
+    "aid": 379325750,
+    "bvid": "BV1ff4y1N7tJ",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290015,
+    "cid": 126448817,
+    "title": "30",
+    "long_title": "被夺走的铁碎牙，决战奈落之城",
+    "aid": 721761107,
+    "bvid": "BV12S4y197CS",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290016,
+    "cid": 126448938,
+    "title": "31",
+    "long_title": "心地善良却悲哀的地念儿",
+    "aid": 934372635,
+    "bvid": "BV1fM4y1A7gY",
+    "status": 2,
+    "duration": 1447165
+   },
+   {
+    "id": 290017,
+    "cid": 126449029,
+    "title": "32",
+    "long_title": "桔梗与犬夜叉陷入邪气之穴",
+    "aid": 764253742,
+    "bvid": "BV1jr4y1k7mc",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290018,
+    "cid": 126449143,
+    "title": "33",
+    "long_title": "被囚禁的桔梗与奈落",
+    "aid": 719325942,
+    "bvid": "BV14Q4y1v78i",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290019,
+    "cid": 126449198,
+    "title": "34",
+    "long_title": "铁碎牙与天生牙",
+    "aid": 934333848,
+    "bvid": "BV11M4y1A7nX",
+    "status": 2,
+    "duration": 1447228
+   },
+   {
+    "id": 290020,
+    "cid": 126449369,
+    "title": "35",
+    "long_title": "名刀选择的真正主人",
+    "aid": 336779126,
+    "bvid": "BV1SR4y1t7SB",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290021,
+    "cid": 126449495,
+    "title": "36",
+    "long_title": "掳走戈薇！超速的妖狼，钢牙",
+    "aid": 764298036,
+    "bvid": "BV1nr4y1k7UD",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290022,
+    "cid": 126449620,
+    "title": "37",
+    "long_title": "爱上戈薇的钢牙",
+    "aid": 294345210,
+    "bvid": "BV19F411h7Fe",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290023,
+    "cid": 126449694,
+    "title": "38",
+    "long_title": "分开后沟通，两人的心意",
+    "aid": 721777861,
+    "bvid": "BV1rS4y1977q",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290024,
+    "cid": 126449785,
+    "title": "39",
+    "long_title": "天罗地网的死斗",
+    "aid": 591825462,
+    "bvid": "BV1Uq4y167ea",
+    "status": 2,
+    "duration": 1466109
+   },
+   {
+    "id": 290025,
+    "cid": 126449883,
+    "title": "40",
+    "long_title": "风之使者神乐的妖艳陷阱",
+    "aid": 549291292,
+    "bvid": "BV1Rq4y1u7dL",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290026,
+    "cid": 126449956,
+    "title": "41",
+    "long_title": "神乐之舞与神无之镜",
+    "aid": 934252151,
+    "bvid": "BV14T4y1R77E",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290027,
+    "cid": 126450235,
+    "title": "42",
+    "long_title": "风之伤被破解了",
+    "aid": 721754766,
+    "bvid": "BV1CS4y197vf",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290028,
+    "cid": 126450647,
+    "title": "43",
+    "long_title": "被折断的铁碎牙",
+    "aid": 251756179,
+    "bvid": "BV16Y411x765",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290029,
+    "cid": 126451004,
+    "title": "44",
+    "long_title": "灰刃坊的邪恶之剑",
+    "aid": 591798565,
+    "bvid": "BV1rq4y167UF",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290030,
+    "cid": 126451348,
+    "title": "45",
+    "long_title": "杀生丸挥舞斗鬼神",
+    "aid": 464276896,
+    "bvid": "BV1BL411T7af",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290031,
+    "cid": 126451678,
+    "title": "46",
+    "long_title": "兽郎丸与影郎丸",
+    "aid": 379372749,
+    "bvid": "BV1Pf4y1K7UF",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290032,
+    "cid": 126452160,
+    "title": "47",
+    "long_title": "奈落残留的鬼蜘蛛灵魂",
+    "aid": 806863217,
+    "bvid": "BV1u34y1o7xn",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290033,
+    "cid": 126452542,
+    "title": "48",
+    "long_title": "想回到相遇的地方",
+    "aid": 209252331,
+    "bvid": "BV1oh411x7Tp",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290034,
+    "cid": 126452919,
+    "title": "49",
+    "long_title": "琥珀失去的记忆",
+    "aid": 721792047,
+    "bvid": "BV1RS4y197MS",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290035,
+    "cid": 126453342,
+    "title": "50",
+    "long_title": "那张脸绝不会自心底消失",
+    "aid": 209361908,
+    "bvid": "BV1rh41147wy",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290036,
+    "cid": 126453748,
+    "title": "51",
+    "long_title": "犬夜叉的心被吃了",
+    "aid": 976774840,
+    "bvid": "BV1m44y1a7R7",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290037,
+    "cid": 126454052,
+    "title": "52",
+    "long_title": "遏制不了的妖怪本性",
+    "aid": 976760372,
+    "bvid": "BV1X44y1a7GX",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290038,
+    "cid": 126454464,
+    "title": "53",
+    "long_title": "父亲的宿敌，龙骨精",
+    "aid": 721827744,
+    "bvid": "BV1KS4y1R79X",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290039,
+    "cid": 126454807,
+    "title": "54",
+    "long_title": "铁碎牙的奥义，爆流破",
+    "aid": 634321115,
+    "bvid": "BV1gb4y1b7Vz",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290040,
+    "cid": 126455222,
+    "title": "55",
+    "long_title": "石之花与七宝的初恋",
+    "aid": 421791972,
+    "bvid": "BV143411t7jL",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290041,
+    "cid": 126455629,
+    "title": "56",
+    "long_title": "迷雾深处的美女诱惑",
+    "aid": 251852183,
+    "bvid": "BV13Y41147xK",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290042,
+    "cid": 126455989,
+    "title": "57",
+    "long_title": "一切源自桃源乡之夜，上篇",
+    "aid": 934350254,
+    "bvid": "BV1FM4y1P7f3",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290043,
+    "cid": 126456723,
+    "title": "58",
+    "long_title": "一切源自桃源乡之夜，下篇",
+    "aid": 849338661,
+    "bvid": "BV1bL4y1i754",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290044,
+    "cid": 126457070,
+    "title": "59",
+    "long_title": "美少女姐妹花拜师学艺",
+    "aid": 849353942,
+    "bvid": "BV1LL4y1p7E8",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290045,
+    "cid": 126457355,
+    "title": "60",
+    "long_title": "黑巫女，五十年的诅咒",
+    "aid": 976867699,
+    "bvid": "BV1744y1Y7gF",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290046,
+    "cid": 126457748,
+    "title": "61",
+    "long_title": "突然出现的桔梗与式神巫女",
+    "aid": 591849479,
+    "bvid": "BV11q4y167fg",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290047,
+    "cid": 126458217,
+    "title": "62",
+    "long_title": "高深莫测的阿椿巫术",
+    "aid": 209322686,
+    "bvid": "BV18h41147qf",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290048,
+    "cid": 126458530,
+    "title": "63",
+    "long_title": "阻挡在前的红白巫女",
+    "aid": 719357096,
+    "bvid": "BV1qQ4y1v7si",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290049,
+    "cid": 1339505276,
+    "title": "64",
+    "long_title": "多宝塔的巨大鬼怪",
+    "aid": 294310857,
+    "bvid": "BV1yF411h7cb",
+    "status": 2,
+    "duration": 1465880
+   },
+   {
+    "id": 290050,
+    "cid": 126459173,
+    "title": "65",
+    "long_title": "再会了，青春岁月",
+    "aid": 379361002,
+    "bvid": "BV13f4y1K7AW",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290051,
+    "cid": 126459439,
+    "title": "66",
+    "long_title": "奈落的结界，神乐的决心",
+    "aid": 506833359,
+    "bvid": "BV1pg411N7sq",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290052,
+    "cid": 126459592,
+    "title": "67",
+    "long_title": "狂乱飞舞的背叛之风",
+    "aid": 421853458,
+    "bvid": "BV1v3411t7RW",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290053,
+    "cid": 126459743,
+    "title": "68",
+    "long_title": "给七宝充满愤怒的挑战书",
+    "aid": 549336391,
+    "bvid": "BV1uq4y1g7En",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290054,
+    "cid": 126460037,
+    "title": "69",
+    "long_title": "恐怖的无脸男人",
+    "aid": 634358885,
+    "bvid": "BV1hb4y1b76S",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290055,
+    "cid": 126460339,
+    "title": "70",
+    "long_title": "再次苏醒的鬼蜘蛛记忆",
+    "aid": 976845592,
+    "bvid": "BV1u44y1Y7sL",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290056,
+    "cid": 126460659,
+    "title": "71",
+    "long_title": "一场混乱的死斗",
+    "aid": 379319065,
+    "bvid": "BV18f4y1M7s5",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290057,
+    "cid": 126461036,
+    "title": "72",
+    "long_title": "刀刀斋的奇妙考验",
+    "aid": 591774128,
+    "bvid": "BV1Wq4y167k2",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290058,
+    "cid": 126461389,
+    "title": "73",
+    "long_title": "紫织母子与犬夜叉的心情",
+    "aid": 976802995,
+    "bvid": "BV1o44y1a7j9",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290059,
+    "cid": 126461473,
+    "title": "74",
+    "long_title": "破除结界的红色铁碎牙",
+    "aid": 891810473,
+    "bvid": "BV1uP4y1L7q5",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290060,
+    "cid": 1354151395,
+    "title": "75",
+    "long_title": "豹猫四天王的阴谋",
+    "aid": 849371120,
+    "bvid": "BV1gL4y1p762",
+    "status": 2,
+    "duration": 1465880
+   },
+   {
+    "id": 290061,
+    "cid": 126461713,
+    "title": "76",
+    "long_title": "目标是杀生丸和犬夜叉",
+    "aid": 676857267,
+    "bvid": "BV1RU4y1K7U5",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290062,
+    "cid": 126461797,
+    "title": "77",
+    "long_title": "豹猫族与两支牙剑",
+    "aid": 421850365,
+    "bvid": "BV1e3411t7L9",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290063,
+    "cid": 126461890,
+    "title": "78",
+    "long_title": "向珊瑚表白的唯一的爱",
+    "aid": 294264698,
+    "bvid": "BV1BF411h7j8",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290064,
+    "cid": 1364327425,
+    "title": "79",
+    "long_title": "邪见夺取铁碎牙的计划",
+    "aid": 764339278,
+    "bvid": "BV1Yr4y1k7xi",
+    "status": 2,
+    "duration": 1465880
+   },
+   {
+    "id": 290065,
+    "cid": 126462063,
+    "title": "80",
+    "long_title": "杀生丸和被掳走的玲",
+    "aid": 421799681,
+    "bvid": "BV183411t77P",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290066,
+    "cid": 126462172,
+    "title": "81",
+    "long_title": "奈落大坏蛋下落不明",
+    "aid": 336788487,
+    "bvid": "BV1QR4y1t74M",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290067,
+    "cid": 126462276,
+    "title": "82",
+    "long_title": "奔波于现代与战国之间",
+    "aid": 721764224,
+    "bvid": "BV11S4y197UN",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290068,
+    "cid": 126462389,
+    "title": "83",
+    "long_title": "妖狼族少女和月虹的约定",
+    "aid": 676823267,
+    "bvid": "BV14U4y1u7MM",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290069,
+    "cid": 126462474,
+    "title": "84",
+    "long_title": "速度超快的准新娘",
+    "aid": 549340163,
+    "bvid": "BV1Fq4y1g7Cq",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290070,
+    "cid": 126462602,
+    "title": "85",
+    "long_title": "妖气冲天的鬼头城",
+    "aid": 506836255,
+    "bvid": "BV1Wg411N7fd",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290071,
+    "cid": 126462765,
+    "title": "86",
+    "long_title": "公主被附身的秘密",
+    "aid": 719286030,
+    "bvid": "BV18Q4y1U76J",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290072,
+    "cid": 126462933,
+    "title": "87",
+    "long_title": "桔梗的孤独旅程",
+    "aid": 591868966,
+    "bvid": "BV1Aq4y1r7Tt",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290073,
+    "cid": 126463136,
+    "title": "88",
+    "long_title": "猿神大人的三个小喽啰",
+    "aid": 891791457,
+    "bvid": "BV1GP4y1L7aG",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290074,
+    "cid": 126463424,
+    "title": "89",
+    "long_title": "他和他之间的探病大战",
+    "aid": 806873746,
+    "bvid": "BV1334y1o7Ec",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290075,
+    "cid": 126463562,
+    "title": "90",
+    "long_title": "草太大胆的爱情告白",
+    "aid": 251761294,
+    "bvid": "BV19Y411x71B",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290076,
+    "cid": 126463735,
+    "title": "91",
+    "long_title": "怪异的巫师和黑色云母",
+    "aid": 719318773,
+    "bvid": "BV16Q4y1U77F",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290077,
+    "cid": 126463886,
+    "title": "92",
+    "long_title": "复活者们的野心",
+    "aid": 251776394,
+    "bvid": "BV12Y411x7rN",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290078,
+    "cid": 126464017,
+    "title": "93",
+    "long_title": "神出鬼没的好色法师",
+    "aid": 764285850,
+    "bvid": "BV14r4y1k7Do",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290079,
+    "cid": 126464182,
+    "title": "94",
+    "long_title": "四魂之玉的伪造者 上篇",
+    "aid": 634310825,
+    "bvid": "BV1Mb4y1b7xr",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290080,
+    "cid": 126464363,
+    "title": "95",
+    "long_title": "四魂之玉的伪造者 下篇",
+    "aid": 806803752,
+    "bvid": "BV1S34y1d7ef",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290081,
+    "cid": 126464508,
+    "title": "96",
+    "long_title": "邪见爷爷生病了",
+    "aid": 336821287,
+    "bvid": "BV1wR4y1b73z",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290082,
+    "cid": 126464621,
+    "title": "97",
+    "long_title": "云母为什么没回家",
+    "aid": 549364214,
+    "bvid": "BV1Eq4y1g7Kx",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290083,
+    "cid": 126464752,
+    "title": "98",
+    "long_title": "山洞里只有桔梗和戈薇两人",
+    "aid": 379270850,
+    "bvid": "BV1sf4y1M7K2",
+    "status": 2,
+    "duration": 1466109
+   },
+   {
+    "id": 290084,
+    "cid": 126464930,
+    "title": "99",
+    "long_title": "钢牙和杀生丸狭路相逢",
+    "aid": 209256165,
+    "bvid": "BV1Zh411x7LS",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290085,
+    "cid": 126465043,
+    "title": "100",
+    "long_title": "真实的噩梦 可悲的森林之役",
+    "aid": 719300098,
+    "bvid": "BV11Q4y1U7Uy",
+    "status": 2,
+    "duration": 1466151
+   },
+   {
+    "id": 290086,
+    "cid": 126465154,
+    "title": "101",
+    "long_title": "七年之后一场令人怀念的大雪",
+    "aid": 764281055,
+    "bvid": "BV1xr4y1k7Ww",
+    "status": 2,
+    "duration": 1466151
+   },
+   {
+    "id": 290087,
+    "cid": 126465263,
+    "title": "102",
+    "long_title": "被亡魂袭击的妖狼族",
+    "aid": 464302700,
+    "bvid": "BV1ZL411T7Uk",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290088,
+    "cid": 126465361,
+    "title": "103",
+    "long_title": "七人帮重返人间",
+    "aid": 251773544,
+    "bvid": "BV1mY411x7ku",
+    "status": 2,
+    "duration": 1466151
+   },
+   {
+    "id": 290089,
+    "cid": 126465491,
+    "title": "104",
+    "long_title": "悄悄接近的毒郎君，雾骨",
+    "aid": 421811497,
+    "bvid": "BV1W3411t7AY",
+    "status": 2,
+    "duration": 1466087
+   },
+   {
+    "id": 290090,
+    "cid": 126465564,
+    "title": "105",
+    "long_title": "恐怖的重装备铁甲人",
+    "aid": 764271006,
+    "bvid": "BV13r4y1k7bx",
+    "status": 2,
+    "duration": 1466087
+   },
+   {
+    "id": 290091,
+    "cid": 126465669,
+    "title": "106",
+    "long_title": "戈薇、弥勒、珊瑚命在旦夕！",
+    "aid": 336845720,
+    "bvid": "BV1uR4y1b7fN",
+    "status": 2,
+    "duration": 1466151
+   },
+   {
+    "id": 290092,
+    "cid": 126465767,
+    "title": "107",
+    "long_title": "犬夜叉初次落下男儿泪",
+    "aid": 294361024,
+    "bvid": "BV1uF411a7PW",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290093,
+    "cid": 126465858,
+    "title": "108",
+    "long_title": "纯洁无垢之光的秘密",
+    "aid": 976834995,
+    "bvid": "BV1T44y1Y7Wd",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290094,
+    "cid": 126465952,
+    "title": "109",
+    "long_title": "前往藏在大雾深处的白灵山",
+    "aid": 934360539,
+    "bvid": "BV1NM4y1P7Gn",
+    "status": 2,
+    "duration": 1466087
+   },
+   {
+    "id": 290095,
+    "cid": 126466076,
+    "title": "110",
+    "long_title": "七人帮首领， 蛮骨登场",
+    "aid": 506857319,
+    "bvid": "BV1hg411N7VC",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290096,
+    "cid": 126466166,
+    "title": "111",
+    "long_title": "激突！蛮龙对风之伤！",
+    "aid": 719272571,
+    "bvid": "BV1iQ4y1U7Z1",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290097,
+    "cid": 126466306,
+    "title": "112",
+    "long_title": "浮出水面的圣岛结界",
+    "aid": 251859743,
+    "bvid": "BV1sY41147NQ",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290098,
+    "cid": 126466419,
+    "title": "113",
+    "long_title": "神圣的金钢杵和肉身菩萨之谜",
+    "aid": 421793329,
+    "bvid": "BV143411t7gp",
+    "status": 2,
+    "duration": 1466258
+   },
+   {
+    "id": 290099,
+    "cid": 126466510,
+    "title": "114",
+    "long_title": "钢牙辉煌的战役",
+    "aid": 549327569,
+    "bvid": "BV1Tq4y1g7Gz",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290100,
+    "cid": 126466636,
+    "title": "115",
+    "long_title": "黑色光的恐怖吸力",
+    "aid": 719343471,
+    "bvid": "BV1HQ4y1v74G",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290101,
+    "cid": 126466904,
+    "title": "116",
+    "long_title": "事情的真相终于曝光了",
+    "aid": 464353736,
+    "bvid": "BV1wL411M7oB",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290102,
+    "cid": 126467047,
+    "title": "117",
+    "long_title": "消失于火河中的坏蛋",
+    "aid": 421759738,
+    "bvid": "BV1Z341187aA",
+    "status": 2,
+    "duration": 1466279
+   },
+   {
+    "id": 290103,
+    "cid": 126467153,
+    "title": "118",
+    "long_title": "白灵山里面又里面",
+    "aid": 421838190,
+    "bvid": "BV163411t7tX",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290104,
+    "cid": 126467346,
+    "title": "119",
+    "long_title": "法相庄严的双面圣人",
+    "aid": 976803473,
+    "bvid": "BV1o44y1a7xG",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290105,
+    "cid": 126467426,
+    "title": "120",
+    "long_title": "再见了，蛇骨的安魂曲",
+    "aid": 849349838,
+    "bvid": "BV15L4y1p7Kc",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290106,
+    "cid": 126467541,
+    "title": "121",
+    "long_title": "决战！最强最后的七人帮",
+    "aid": 634290597,
+    "bvid": "BV1Gb4y1b7gg",
+    "status": 2,
+    "duration": 1466193
+   },
+   {
+    "id": 290107,
+    "cid": 126467708,
+    "title": "122",
+    "long_title": "凶猛蛮龙，白灵山上的死斗",
+    "aid": 849367043,
+    "bvid": "BV13L4y1p7sb",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290108,
+    "cid": 126467805,
+    "title": "123",
+    "long_title": "新生的奈落出现在黑暗尽处",
+    "aid": 849254627,
+    "bvid": "BV13L4y1i765",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290109,
+    "cid": 126467891,
+    "title": "124",
+    "long_title": "再见了！心爱的桔梗",
+    "aid": 379296164,
+    "bvid": "BV1af4y1M7P3",
+    "status": 2,
+    "duration": 1466108
+   },
+   {
+    "id": 290110,
+    "cid": 126467981,
+    "title": "125",
+    "long_title": "戈薇的心灵暗处",
+    "aid": 634254401,
+    "bvid": "BV1Db4y1t7Kw",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290111,
+    "cid": 126468080,
+    "title": "126",
+    "long_title": "将心痛的感觉化为勇气",
+    "aid": 719332123,
+    "bvid": "BV18Q4y1v76K",
+    "status": 2,
+    "duration": 1466194
+   },
+   {
+    "id": 290112,
+    "cid": 126468187,
+    "title": "127",
+    "long_title": "不能下锅！恐怖的妖怪干",
+    "aid": 209358055,
+    "bvid": "BV1zh4114774",
+    "status": 2,
+    "duration": 1466130
+   },
+   {
+    "id": 290113,
+    "cid": 156897669,
+    "title": "128",
+    "long_title": "和妖怪干决斗的文化祭",
+    "aid": 676777014,
+    "bvid": "BV1FU4y1u7RX",
+    "status": 2,
+    "duration": 1442258
+   },
+   {
+    "id": 290114,
+    "cid": 126468372,
+    "title": "129",
+    "long_title": "猪九戒和抢来的新娘",
+    "aid": 719351938,
+    "bvid": "BV1xQ4y1v71V",
+    "status": 2,
+    "duration": 1442236
+   },
+   {
+    "id": 290115,
+    "cid": 126468493,
+    "title": "130",
+    "long_title": "七宝绝招，出动心之伤",
+    "aid": 634336414,
+    "bvid": "BV1xb4y1b7uo",
+    "status": 2,
+    "duration": 1442237
+   },
+   {
+    "id": 290116,
+    "cid": 126468571,
+    "title": "131",
+    "long_title": "观音的挂轴，诅咒的陷阱",
+    "aid": 549287693,
+    "bvid": "BV1yq4y1u7T1",
+    "status": 2,
+    "duration": 1442236
+   },
+   {
+    "id": 290117,
+    "cid": 126468659,
+    "title": "132",
+    "long_title": "弥勒法师最危险的告白",
+    "aid": 421803340,
+    "bvid": "BV1h3411t7Jk",
+    "status": 2,
+    "duration": 1442236
+   },
+   {
+    "id": 290118,
+    "cid": 126468741,
+    "title": "133",
+    "long_title": "深爱杀生丸的女子，上篇",
+    "aid": 294333072,
+    "bvid": "BV1FF411a7gU",
+    "status": 2,
+    "duration": 1460071
+   },
+   {
+    "id": 290119,
+    "cid": 126468824,
+    "title": "134",
+    "long_title": "深爱杀生丸的女子，下篇",
+    "aid": 764309971,
+    "bvid": "BV1sr4y1k759",
+    "status": 2,
+    "duration": 1515303
+   },
+   {
+    "id": 290120,
+    "cid": 126469029,
+    "title": "135",
+    "long_title": "弥勒的师父最后宴会",
+    "aid": 549353280,
+    "bvid": "BV1Pq4y1g7v6",
+    "status": 2,
+    "duration": 1442258
+   },
+   {
+    "id": 290121,
+    "cid": 126469139,
+    "title": "136",
+    "long_title": "怪异的透明妖怪出现了！出现了！",
+    "aid": 721867322,
+    "bvid": "BV1uS4y1R7iT",
+    "status": 2,
+    "duration": 1442236
+   },
+   {
+    "id": 290122,
+    "cid": 126469224,
+    "title": "137",
+    "long_title": "祖先的名字叫做戈薇",
+    "aid": 251818856,
+    "bvid": "BV1wY41147gW",
+    "status": 2,
+    "duration": 1442258
+   },
+   {
+    "id": 290123,
+    "cid": 126469321,
+    "title": "138",
+    "long_title": "妖怪山河，两人的生存之旅",
+    "aid": 849342780,
+    "bvid": "BV18L4y1i746",
+    "status": 2,
+    "duration": 1442236
+   },
+   {
+    "id": 290124,
+    "cid": 126469423,
+    "title": "139",
+    "long_title": "升云瀑布之大决斗",
+    "aid": 251760391,
+    "bvid": "BV1QY411x7ym",
+    "status": 2,
+    "duration": 1442193
+   },
+   {
+    "id": 290125,
+    "cid": 126469520,
+    "title": "140",
+    "long_title": "永远的思念，乾坤长刀",
+    "aid": 849279441,
+    "bvid": "BV1uL4y1i77q",
+    "status": 2,
+    "duration": 1442257
+   },
+   {
+    "id": 290126,
+    "cid": 126469613,
+    "title": "141",
+    "long_title": "被释放的妖马炎蹄",
+    "aid": 251846795,
+    "bvid": "BV1gY41147xm",
+    "status": 2,
+    "duration": 1442300
+   },
+   {
+    "id": 290127,
+    "cid": 126469765,
+    "title": "142",
+    "long_title": "暴走的炎蹄与令人战粟的白童子",
+    "aid": 634327346,
+    "bvid": "BV1Wb4y1b7ui",
+    "status": 2,
+    "duration": 1442300
+   },
+   {
+    "id": 290128,
+    "cid": 126469891,
+    "title": "143",
+    "long_title": "寻父三千里",
+    "aid": 506828577,
+    "bvid": "BV1Hg411N7C4",
+    "status": 2,
+    "duration": 1442258
+   },
+   {
+    "id": 290129,
+    "cid": 126470052,
+    "title": "144",
+    "long_title": "宝仙鬼与最后的碎片",
+    "aid": 806840904,
+    "bvid": "BV1c34y1o7vJ",
+    "status": 2,
+    "duration": 1442257
+   },
+   {
+    "id": 290130,
+    "cid": 126470160,
+    "title": "145",
+    "long_title": "那个世界的交界处，独特的守门人",
+    "aid": 421782087,
+    "bvid": "BV1d341187y5",
+    "status": 2,
+    "duration": 1442300
+   },
+   {
+    "id": 290131,
+    "cid": 126470314,
+    "title": "146",
+    "long_title": "性格暴躁的御鸟公主，阿毗",
+    "aid": 806805687,
+    "bvid": "BV1Q34y1d77g",
+    "status": 2,
+    "duration": 1442237
+   },
+   {
+    "id": 290132,
+    "cid": 126470404,
+    "title": "147",
+    "long_title": "相逢之前的命运恋歌，上篇",
+    "aid": 294281859,
+    "bvid": "BV1vF411h7xd",
+    "status": 2,
+    "duration": 1575228
+   },
+   {
+    "id": 290133,
+    "cid": 126470525,
+    "title": "148",
+    "long_title": "相逢之前的命运恋歌，下篇",
+    "aid": 336751601,
+    "bvid": "BV16R4y1t7Zp",
+    "status": 2,
+    "duration": 1453245
+   },
+   {
+    "id": 290134,
+    "cid": 126470630,
+    "title": "149",
+    "long_title": "掀起波澜的一支箭",
+    "aid": 336829556,
+    "bvid": "BV15R4y1b7na",
+    "status": 2,
+    "duration": 1442300
+   },
+   {
+    "id": 290135,
+    "cid": 126470781,
+    "title": "150",
+    "long_title": "引导圣者的不可思议光芒",
+    "aid": 849346329,
+    "bvid": "BV1bL4y1i769",
+    "status": 2,
+    "duration": 1442343
+   },
+   {
+    "id": 290136,
+    "cid": 126470911,
+    "title": "151",
+    "long_title": "戈薇本能的选择",
+    "aid": 379257449,
+    "bvid": "BV1nf4y1M7UG",
+    "status": 2,
+    "duration": 1442322
+   },
+   {
+    "id": 290137,
+    "cid": 126471005,
+    "title": "152",
+    "long_title": "保护并且夺取",
+    "aid": 549256042,
+    "bvid": "BV1eq4y1u7P8",
+    "status": 2,
+    "duration": 1442322
+   },
+   {
+    "id": 290138,
+    "cid": 126471096,
+    "title": "153",
+    "long_title": "命中注定的残酷重逢",
+    "aid": 719313492,
+    "bvid": "BV1zQ4y1U7Wk",
+    "status": 2,
+    "duration": 1442300
+   },
+   {
+    "id": 290139,
+    "cid": 126471372,
+    "title": "154",
+    "long_title": "与那个世界相连的妖怪",
+    "aid": 719323214,
+    "bvid": "BV14Q4y1v7fX",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290140,
+    "cid": 126471517,
+    "title": "155",
+    "long_title": "守护四魂之玉碎片的鬼",
+    "aid": 676865375,
+    "bvid": "BV1ZU4y1K75Z",
+    "status": 2,
+    "duration": 1466258
+   },
+   {
+    "id": 290141,
+    "cid": 126471667,
+    "title": "156",
+    "long_title": "墓前决战！杀生丸vs犬夜叉",
+    "aid": 549366801,
+    "bvid": "BV17q4y1g7u1",
+    "status": 2,
+    "duration": 1466301
+   },
+   {
+    "id": 290142,
+    "cid": 126471774,
+    "title": "157",
+    "long_title": "贯穿奈落的金刚枪破",
+    "aid": 719270446,
+    "bvid": "BV1qQ4y1U7ia",
+    "status": 2,
+    "duration": 1466300
+   },
+   {
+    "id": 290143,
+    "cid": 126471881,
+    "title": "158",
+    "long_title": "大暴动！无数的妖怪鼠",
+    "aid": 934290716,
+    "bvid": "BV1CM4y1A7eV",
+    "status": 2,
+    "duration": 1466300
+   },
+   {
+    "id": 290144,
+    "cid": 126471963,
+    "title": "159",
+    "long_title": "琥珀的决心和珊瑚的感情",
+    "aid": 336786696,
+    "bvid": "BV1XR4y1t7Tk",
+    "status": 2,
+    "duration": 1466215
+   },
+   {
+    "id": 290145,
+    "cid": 126472189,
+    "title": "160",
+    "long_title": "召唤幸福，脚踏两条船的暴力男",
+    "aid": 464311144,
+    "bvid": "BV1DL411T7vJ",
+    "status": 2,
+    "duration": 1466258
+   },
+   {
+    "id": 290146,
+    "cid": 126472293,
+    "title": "161",
+    "long_title": "弥勒法师的陈年旧帐",
+    "aid": 934349369,
+    "bvid": "BV1cM4y1P7WM",
+    "status": 2,
+    "duration": 1466300
+   },
+   {
+    "id": 290147,
+    "cid": 126472443,
+    "title": "162",
+    "long_title": "永远与杀生丸少爷在一起",
+    "aid": 591764474,
+    "bvid": "BV18q4y167JT",
+    "status": 2,
+    "duration": 1466300
+   },
+   {
+    "id": 290148,
+    "cid": 126472556,
+    "title": "163",
+    "long_title": "琥珀、珊瑚、云母的秘密花园",
+    "aid": 891856602,
+    "bvid": "BV1QP4y1G7Yf",
+    "status": 2,
+    "duration": 1466301
+   },
+   {
+    "id": 290149,
+    "cid": 126472673,
+    "title": "164",
+    "long_title": "最强之敌！寄生蛹七宝",
+    "aid": 976871105,
+    "bvid": "BV1j44y1Y77F",
+    "status": 2,
+    "duration": 1466173
+   },
+   {
+    "id": 290150,
+    "cid": 126472786,
+    "title": "165",
+    "long_title": "打倒奈落重大的线索",
+    "aid": 591794208,
+    "bvid": "BV16q4y1678R",
+    "status": 2,
+    "duration": 1466258
+   },
+   {
+    "id": 290151,
+    "cid": 126472924,
+    "title": "166",
+    "long_title": "两人的羁绊 使用四魂之玉碎片吧 上",
+    "aid": 294326020,
+    "bvid": "BV1oF411h7YX",
+    "status": 2,
+    "duration": 1751207
+   },
+   {
+    "id": 290152,
+    "cid": 126476150,
+    "title": "167",
+    "long_title": "两人的羁绊 使用四魂之玉碎片吧 下",
+    "aid": 591873760,
+    "bvid": "BV19q4y167ri",
+    "status": 2,
+    "duration": 1265084
+   }
+  ],
+  "section": [
+   {
+    "title": "主题曲",
+    "episodes": [
+     {
+      "id": 377677,
+      "cid": 271989945,
+      "title": "ED3",
+      "long_title": "滨崎步「Dearest」",
+      "aid": 628059076,
+      "bvid": "BV1et4y1Y7dU",
+      "status": 2,
+      "duration": 372000
+     },
+     {
+      "id": 388401,
+      "cid": 272301279,
+      "title": "OP4",
+      "long_title": "Every Little Thing「Grip!」",
+      "aid": 203091198,
+      "bvid": "BV1Qa411F7N3",
+      "status": 2,
+      "duration": 299000
+     }
+    ]
+   }
+  ]
+ }
+}

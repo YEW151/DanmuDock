@@ -1,0 +1,155 @@
+# DanmuDock 弹幕坞
+
+> 把 B 站弹幕停靠到 PotPlayer。投屏、本地文件都能用。
+
+![license](https://img.shields.io/badge/license-GPL--3.0-blue)
+![python](https://img.shields.io/badge/python-3.12%2B-3776AB)
+![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![version](https://img.shields.io/badge/version-0.6.1-orange)
+
+![DanmuDock 在 PotPlayer 上的效果](assets/potplayer_danmaku_demo.png)
+
+**你点一下，才加载。** DanmuDock 不做自动弹幕、不改播放器安装目录；只在你需要时，把当前视频关联到 B 站弹幕，并让 PotPlayer 立刻重读字幕。
+
+📌 [版本计划](https://github.com/YEW151/DanmuDock/blob/main/docs/ROADMAP.md)
+
+## 下载
+
+[![Release](https://img.shields.io/github/v/release/YEW151/DanmuDock?label=release)](https://github.com/YEW151/DanmuDock/releases/latest)
+
+最新版 **v0.6.1**（Windows 10/11 x64）：
+
+- [setup.exe](https://github.com/YEW151/DanmuDock/releases/latest)（推荐，单文件）
+- [win64.zip](https://github.com/YEW151/DanmuDock/releases/latest)（便携）
+- [SHA256SUMS](https://github.com/YEW151/DanmuDock/releases/latest)
+
+安装包未签名，SmartScreen 提示属正常；先核对 SHA256，再选择“仍要运行”（见 [FAQ](docs/faq.md)）。
+
+## 系统要求
+
+- Windows 10/11 x64
+- [Macast](https://github.com/xfangfang/Macast) v0.7
+- PotPlayer 1.7.x
+- 投屏需手机与 PC 在同一局域网；本地视频直接打开
+
+## 3 步开始
+
+1. 安装 [Macast](https://github.com/xfangfang/Macast) v0.7 和 PotPlayer。
+2. 运行 `DanmuDock-0.6.1-setup.exe`（或解压 `DanmuDock-0.6.1-win64.zip` 后运行 `install.bat`）；重启 Macast，在 Renderer 里选 `DanmuDock`。
+3. 手机投屏或双击本地视频 → 点播放器右边缘的“弹幕” → 搜片名/粘贴链接 → 点“加载”。
+
+详细步骤见 [使用手册](docs/guide.md)；遇到问题先看 [FAQ](docs/faq.md)。
+
+## 它能做什么
+
+- **投屏 + 本地双路**：B 站 App 等手机投屏，或直接双击本地视频，都能识别当前在播什么。
+- **手动触发**：默认不加载；标题可用时只给候选，点“加载”才发请求。
+- **多种找法**：站内搜片名、网页搜索、粘贴 BV/av/分P/ep/ss/md/cheese/b23 链接、剪贴板导入。
+- **弹幕处理**：XML + seg.so 双通道合并去重；ASS 滚动/顶部/底部/颜色/透明度；过滤、屏蔽单条/用户、时间轴 ±1/±5 秒、字号/速度/行数可调。
+- **立即重读**：加载后通过 `WM_DROPFILES` 通知 PotPlayer，不重开、不回进度。
+- **多播放器**：投屏和本地 PotPlayer 同时开着也互不顶掉，各自独立字幕/快照/搜索状态。
+- **可运维**：缓存目录可改、清理可多选、日志页、窗口尺寸记忆、托盘/菜单重启。
+- **关于页/更新检查**：版本、GitHub、启动时检查更新、更新日志；只检查并提示，不静默安装。
+
+## 为什么是手动
+
+手机投屏通常使用第三方 App，没有 B 站 cid，通常也没有可用标题。自动关联不可靠，所以 DanmuDock 默认零打扰：你点一下，才为当前视频请求一次弹幕。标题像片名时，只给候选，不自动加载。
+
+## 怎么工作
+
+```text
+手机投屏 / 本地文件
+        │
+        ▼
+Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
+                                              │
+                    解析链接 → XML + seg.so → 合并去重 → ASS
+                                              │
+                                  WM_DROPFILES → PotPlayer 立即重读
+```
+
+- 渲染器只做“感知 + 启动 + 交接”，不承载 UI 和网络重活。
+- 助手是唯一 UI 宿主；运行时零第三方依赖（Python 标准库 + `ctypes` 调 Win32）。
+- 本地 HTTP 只绑 `127.0.0.1`，带随机 token，不监听公网。
+
+## 更新与卸载
+
+- 更新：关于页“启动时检查更新”/“检查更新”；或从 [Releases](https://github.com/YEW151/DanmuDock/releases) 下载新 setup 覆盖安装。只检查并提示，不静默安装。
+- 卸载：开始菜单 DanmuDock → 卸载，或运行 `%LOCALAPPDATA%\DanmuDock\uninstall.bat`；会备份/回退 Macast 配置，详见 [使用手册](docs/guide.md)。
+
+## 0.6.1 新功能
+
+- 修复“重启”后进程不启动。
+- 关于页：版本/作者/GitHub、启动时检查更新、更新日志/Release 链接。
+- 公开文档脱敏；安装包/便携包 0.6.1。
+
+## 已知限制
+
+- 仅 Windows 10/11；实机验证的是 PotPlayer 1.7.x + Macast v0.7，其他版本未逐一测试。
+- B 站 Web 接口不是公开契约，接口变动可能导致搜索/弹幕失败；失败会明确报错，不静默。
+- 本地视频的快照不会在助手重启后自动恢复，需要重新搜索/加载；投屏会恢复。
+- PotPlayer 最小化时自动投递可能失败，恢复窗口后重试；这是 Windows 消息机制的限制。
+- 0.6.1 安装包未签名，SmartScreen 可能提示；校验 SHA256 后再运行。
+- 不支持直播；不下载视频本体；不绕过付费/会员内容。
+
+## 从源码运行
+
+```bash
+python3 -m py_compile bili_danmaku.py core/*.py helper/*.py macast_plugin/renderer/*.py
+python3 -m unittest discover -s tests
+```
+
+Windows 上开发形态：
+
+```bat
+python -m helper.app --state "%LOCALAPPDATA%\xfangfang\Macast\bili_state.json" --show
+```
+
+构建安装包（Windows + PyInstaller）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Clean
+powershell -ExecutionPolicy Bypass -File packaging\package.ps1
+```
+
+产物：`release/DanmuDock-0.6.1-setup.exe`（推荐，单文件）与 `release/DanmuDock-0.6.1-win64.zip`（便携）。
+
+## 目录
+
+```text
+core/            解析、搜索、弹幕、ASS、过滤、配置
+helper/          助手（tkinter UI、Win32 消息、多目标会话、本地 HTTP）
+macast_plugin/   Macast 独立渲染器（不覆盖官方 potplayer.py）
+packaging/       PyInstaller spec、安装/卸载、打包脚本
+tests/           342 项单测
+docs/            使用手册、FAQ、状态契约、安装说明、版本计划
+userscript/      B 站页面一键导入
+assets/          图标与效果图
+```
+
+## 文档与项目
+
+- [使用手册](docs/guide.md) · [FAQ](docs/faq.md) · [安装与卸载](docs/install.md) · [版本计划](https://github.com/YEW151/DanmuDock/blob/main/docs/ROADMAP.md)
+- [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [LICENSE](LICENSE)
+- [Releases](https://github.com/YEW151/DanmuDock/releases) · [Issues](https://github.com/YEW151/DanmuDock/issues)
+
+## English
+
+DanmuDock is a Windows helper that brings Bilibili danmaku to PotPlayer, both for DLNA casting (via Macast) and for local video files. It is manually triggered, uses only the Python standard library at runtime, and reloads subtitles with `WM_DROPFILES` so playback does not restart. Requires Windows 10/11, Macast v0.7 and PotPlayer. Licensed under GPL-3.0.
+
+## 作者
+
+由 **YEW151** 开发和维护 · https://github.com/YEW151
+
+> exe 属性里的作者/版权是元数据签名，不是 Authenticode 代码签名；正式分发若要去掉 SmartScreen 提示，需要代码签名证书。
+
+## License
+
+**GPL-3.0**（见 [LICENSE](LICENSE)）。Macast 本身是 GPL-3.0；渲染器作为被其主进程 import 的模块属于衍生作品，因此整体按 GPL-3.0 发布。B 站、PotPlayer、Macast 均为其各自权利人所有，本项目与它们没有官方关联。
+
+## 致谢
+
+- [Macast](https://github.com/xfangfang/Macast)：DLNA 接收与渲染器框架。
+- [PotPlayer](https://potplayer.daum.net/)：播放器。
+- B 站开放 Web 接口与所有分享弹幕的用户。
+- 第三方组件与许可证：[THIRD_PARTY.md](THIRD_PARTY.md)。

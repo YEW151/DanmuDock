@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.demo/
+.build-libs/
+dist/
+build/
+dist-setup/
+build-setup/
+release/
