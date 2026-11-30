@@ -1,10 +1,10 @@
 # 安装与卸载
 
-> 0.6.1 内测：构建与安装脚本已落地，**干净 Windows 机器验收尚未完成**；遇到问题请附日志提 Issue。
+> 适用于 0.6.1：构建与安装脚本已落地，**干净 Windows 机器验收尚未完成**；遇到问题请附日志提 Issue。
 
 ## 前置
 
-- Windows 10/11。
+- Windows 10/11 x64。
 - [Macast](https://github.com/xfangfang/Macast) v0.7（`Macast-Windows-v0.7.exe`）。
 - PotPlayer 1.7.x（`PotPlayerMini64.exe`）。
 - 手机与 PC 在同一局域网。

@@ -1,12 +1,12 @@
 # Contributing
 
-欢迎提 Issue / PR。先看 [FAQ](docs/faq.md) 和 [使用手册](docs/guide.md)。
+欢迎提 Issue / PR。先看 [FAQ](docs/faq.md) 和 [使用手册](docs/guide.md)；设计原因见 [架构取舍](docs/architecture.md)。
 
 ## 开发
 
 - Python 3.12+（Windows 上 UI 需要 tkinter）。
 - 运行时只用标准库；新增第三方依赖前请先开 Issue 讨论。
-- 测试：`python -m unittest discover -s tests`（当前 311 项）。
+- 测试：`python -m unittest discover -s tests`（当前 342 项）。
 - 语法检查：`python -m py_compile bili_danmaku.py core/*.py helper/*.py macast_plugin/renderer/*.py`。
 
 ## 提交

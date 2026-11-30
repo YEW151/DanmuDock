@@ -9,6 +9,9 @@
 ### Added
 - 关于页：版本、作者、许可证、GitHub 地址；启动时检查更新（默认关闭，只检查并提示，不静默安装）；更新日志/Release/完整 CHANGELOG 入口。
 
+### 合规
+- 第三方组件与许可证：`THIRD_PARTY.md` + `licenses/PYTHON.txt`、`licenses/PYINSTALLER.txt`（CPython、Tcl/Tk、PyInstaller；Tcl/Tk 的 `_tk_data/license.terms` 在包内）。
+
 ### Fixed
 - 修复打包版中“重启”把 `-c` 当成应用参数、argparse 退出后旧进程消失的问题；新进程延迟 1.5 秒接管单实例锁。
 

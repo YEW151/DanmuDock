@@ -31,5 +31,5 @@ B 站 Web 接口是服务，不是开源软件；本项目只按公开接口请�
 ## 发布要求
 
 1. 打包时把本文件与 `licenses/` 目录放进 zip 根目录（setup.exe 内嵌同一份 zip，因此只需维护一处）。
-2. `packaging/DanmuDock.spec` 的 `datas` 增加 `(THIRD_PARTY.md, ".")` 与 `(licenses, "licenses")`；不要删除 `_tk_data/license.terms`。
-3. 安装后许可证位于助手目录（`%LOCALAPPDATA%\xfangfang\Macast\helper\`）；卸载时与助手一起删除。
+2. `packaging/DanmuDock.spec` 已包含 `(THIRD_PARTY.md, ".")` 与 `(licenses, "licenses")`；改动时保留，不要删除 `_tk_data/license.terms`。
+3. 安装后许可证位于助手目录的 `_internal\THIRD_PARTY.md` 与 `_internal\licenses\`；zip 根另有副本；卸载时与助手一起删除。

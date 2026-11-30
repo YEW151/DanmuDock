@@ -1,4 +1,4 @@
-param([string]$Version = "")
+﻿param([string]$Version = "")
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 if (-not $Version) {

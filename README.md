@@ -47,13 +47,29 @@
 - **多种找法**：站内搜片名、网页搜索、粘贴 BV/av/分P/ep/ss/md/cheese/b23 链接、剪贴板导入。
 - **弹幕处理**：XML + seg.so 双通道合并去重；ASS 滚动/顶部/底部/颜色/透明度；过滤、屏蔽单条/用户、时间轴 ±1/±5 秒、字号/速度/行数可调。
 - **立即重读**：加载后通过 `WM_DROPFILES` 通知 PotPlayer，不重开、不回进度。
+- **画质上限交给播放器**：弹幕坞只加弹幕、不碰视频链路；PotPlayer 挂 madVR 渲染 + LAV 解码后，缩放、色度与暗部过渡更干净，同一片源观感更接近上限（不改变分辨率/码率，组件需自行安装）。
 - **多播放器**：投屏和本地 PotPlayer 同时开着也互不顶掉，各自独立字幕/快照/搜索状态。
 - **可运维**：缓存目录可改、清理可多选、日志页、窗口尺寸记忆、托盘/菜单重启。
-- **关于页/更新检查**：版本、GitHub、启动时检查更新、更新日志；只检查并提示，不静默安装。
+- **关于页/更新检查**：版本、GitHub、启动时检查更新（默认关闭）、更新日志；只检查并提示，不静默安装。
+
+## 画质：弹幕之外，上限在 PotPlayer
+
+弹幕坞只管弹幕；视频解码与渲染完全交给 PotPlayer。想再进一步，可在 PotPlayer 里自行配置：
+
+- **渲染器 → madVR**（选项 → 视频 → 视频渲染器）：亮度/色度分开做高质量缩放，抖动减少暗部色带，支持 3D LUT 色彩管理与 HDR 逐帧映射。
+- **解码器 → LAV Filters**（选项 → 滤镜 → 滤镜/解码器管理 → 添加外部滤镜）：基于 ffmpeg，常见封装与高位深片源兼容更全，硬解选项更清楚。
+
+说清楚：两者都不会增加片源分辨率或码率，1080p 不会变成真 4K；收益取决于片源、屏幕和显卡，好片源配普通屏时差异可能很小。不装也能正常用。madVR 免费版多年未更新、较吃显卡；这些组件需自行安装并注册，DanmuDock 不分发、不代装。
+
+## 界面
+
+![助手面板：① 顶部状态 ② 搜索框 ③ 搜索/加载 ④ 设置入口 ⑤ 底部状态](assets/screenshots/panel-annotated.png)
+
+面板是唯一入口：搜片名或粘链接 → 点“加载” → 弹幕立刻进 PotPlayer。没投屏时保持空白态，不打扰。
 
 ## 为什么是手动
 
-手机投屏通常使用第三方 App，没有 B 站 cid，通常也没有可用标题。自动关联不可靠，所以 DanmuDock 默认零打扰：你点一下，才为当前视频请求一次弹幕。标题像片名时，只给候选，不自动加载。
+手机投屏通常使用第三方 App，没有 B 站 cid，也往往没有可用标题。自动关联不可靠，所以 DanmuDock 默认零打扰：你点一下，才为当前视频请求一次弹幕。标题像片名时，只给候选，不自动加载。
 
 ## 怎么工作
 
@@ -74,8 +90,8 @@ Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
 
 ## 更新与卸载
 
-- 更新：关于页“启动时检查更新”/“检查更新”；或从 [Releases](https://github.com/YEW151/DanmuDock/releases) 下载新 setup 覆盖安装。只检查并提示，不静默安装。
-- 卸载：开始菜单 DanmuDock → 卸载，或运行 `%LOCALAPPDATA%\DanmuDock\uninstall.bat`；会备份/回退 Macast 配置，详见 [使用手册](docs/guide.md)。
+- 更新：关于页“启动时检查更新”（默认关闭）/“检查更新”；或从 [Releases](https://github.com/YEW151/DanmuDock/releases) 下载新 setup 覆盖安装。只检查并提示，不静默安装。
+- 卸载：开始菜单 → 卸载 DanmuDock，或运行 `%LOCALAPPDATA%\DanmuDock\uninstall.bat`；会备份/回退 Macast 配置，详见 [使用手册](docs/guide.md)。
 
 ## 0.6.1 新功能
 
@@ -91,6 +107,7 @@ Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
 - PotPlayer 最小化时自动投递可能失败，恢复窗口后重试；这是 Windows 消息机制的限制。
 - 0.6.1 安装包未签名，SmartScreen 可能提示；校验 SHA256 后再运行。
 - 不支持直播；不下载视频本体；不绕过付费/会员内容。
+- madVR / LAV 是可选第三方组件，不在本项目支持范围内；配置与性能问题请查各自文档。
 
 ## 从源码运行
 
@@ -122,26 +139,24 @@ helper/          助手（tkinter UI、Win32 消息、多目标会话、本地 H
 macast_plugin/   Macast 独立渲染器（不覆盖官方 potplayer.py）
 packaging/       PyInstaller spec、安装/卸载、打包脚本
 tests/           342 项单测
-docs/            使用手册、FAQ、状态契约、安装说明、版本计划
+docs/            使用手册、FAQ、架构取舍、状态契约、安装说明、版本计划
 userscript/      B 站页面一键导入
-assets/          图标与效果图
+assets/          图标、界面截图与流程图
 ```
 
 ## 文档与项目
 
-- [使用手册](docs/guide.md) · [FAQ](docs/faq.md) · [安装与卸载](docs/install.md) · [版本计划](https://github.com/YEW151/DanmuDock/blob/main/docs/ROADMAP.md)
+- [使用手册](docs/guide.md) · [FAQ](docs/faq.md) · [安装与卸载](docs/install.md) · [架构取舍](docs/architecture.md) · [版本计划](docs/ROADMAP.md)
 - [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [LICENSE](LICENSE)
 - [Releases](https://github.com/YEW151/DanmuDock/releases) · [Issues](https://github.com/YEW151/DanmuDock/issues)
 
 ## English
 
-DanmuDock is a Windows helper that brings Bilibili danmaku to PotPlayer, both for DLNA casting (via Macast) and for local video files. It is manually triggered, uses only the Python standard library at runtime, and reloads subtitles with `WM_DROPFILES` so playback does not restart. Requires Windows 10/11, Macast v0.7 and PotPlayer. Licensed under GPL-3.0.
+DanmuDock is a Windows helper that brings Bilibili danmaku to PotPlayer, both for DLNA casting (via Macast) and for local video files. It is manually triggered, uses only the Python standard library at runtime, and reloads subtitles with `WM_DROPFILES` so playback does not restart. Requires Windows 10/11, Macast v0.7 and PotPlayer. Licensed under GPL-3.0. Optionally, PotPlayer's renderer (madVR) and decoder (LAV Filters) can be configured for cleaner scaling and color; DanmuDock neither bundles nor installs them.
 
 ## 作者
 
 由 **YEW151** 开发和维护 · https://github.com/YEW151
-
-> exe 属性里的作者/版权是元数据签名，不是 Authenticode 代码签名；正式分发若要去掉 SmartScreen 提示，需要代码签名证书。
 
 ## License
 
