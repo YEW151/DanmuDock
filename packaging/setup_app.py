@@ -9,8 +9,8 @@ DPI 感知、说明文字随宽度折行；单窗口四态：准备开始 / 安�
 安装逻辑（--dry-run、install()、备份、事件队列、按钮禁用与重试、对话框文案）不变。
 
 构建：packaging/build-setup.ps1
-自检：DanmuDock-0.7.1-setup.exe --dry-run（只解压校验，退出码 0）
-自动更新：DanmuDock-0.7.1-setup.exe --silent --wait-pid <pid> --relaunch --log <path>
+自检：DanmuDock-<版本>-setup.exe --dry-run（只解压校验，退出码 0）
+自动更新：DanmuDock-<版本>-setup.exe --silent --wait-pid <pid> --relaunch --log <path>
 """
 
 from __future__ import annotations
@@ -30,13 +30,13 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
+from helper import __version__ as VERSION  # noqa: E402 - 单一来源，别再手写
 from helper.tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DANGER,  # noqa: E402
                            FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DISPLAY,
                            FONT_MONO, FONT_TITLE, FONT_UI, HOVER, MUTED, OK,
                            PAGE, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SURFACE,
                            TEXT, TEXT_ALT)
 
-VERSION = "0.7.1"
 PAYLOAD = "DanmuDock-%s-win64.zip" % VERSION
 CREATE_NO_WINDOW = 0x08000000
 DEFAULT_LOG_NAME = "DanmuDock-update.log"

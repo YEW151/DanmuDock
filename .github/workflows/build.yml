@@ -48,7 +48,11 @@ jobs:
         run: |
           $setup = Get-ChildItem dist-setup\*-setup.exe | Select-Object -First 1
           if (-not $setup) { throw "没有生成 setup.exe" }
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList '--silent','--dry-run' -PassThru -Wait
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '--silent','--dry-run' -PassThru
+          if (-not $p.WaitForExit(60000)) {
+            try { $p.Kill() } catch {}
+            throw "setup --silent --dry-run 60s 未退出（窗口版 exe 可能停在错误对话框）"
+          }
           if ($p.ExitCode -ne 0) { throw "setup --silent --dry-run 失败：$($p.ExitCode)" }
           Write-Host "setup silent dry-run ok"
       - name: Smoke test --doctor
