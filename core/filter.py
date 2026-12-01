@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 
 logger = logging.getLogger("bili.filter")
@@ -27,6 +28,9 @@ MAX_PATTERN_LEN = 120
 MIN_TEXT_LIMIT = 0
 MAX_TEXT_LIMIT = 200
 MAX_DEDUPE_WINDOW = 600.0
+MIN_MERGE_WINDOW = 0.5
+MAX_MERGE_WINDOW = 10.0
+DEFAULT_MERGE_WINDOW = 3.0
 
 _EMOJI_RE = re.compile(
     "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF"
@@ -45,12 +49,15 @@ class FilterRules:
     hide_color: bool = False
     block_emoji: bool = False
     dedupe_window: float = 0.0
+    merge_similar: bool = False
+    merge_window: float = DEFAULT_MERGE_WINDOW
 
     @property
     def active(self) -> bool:
         return bool(self.keywords or self.regexes or self.min_len or self.max_len
                     or self.hide_top or self.hide_bottom or self.hide_scroll
-                    or self.hide_color or self.block_emoji or self.dedupe_window)
+                    or self.hide_color or self.block_emoji or self.dedupe_window
+                    or self.merge_similar)
 
 
 def clean_lines(value) -> tuple[str, ...]:
@@ -77,7 +84,8 @@ def clean_lines(value) -> tuple[str, ...]:
 def compile_rules(keywords=(), regexes=(), min_len=0, max_len=0,
                   hide_top=False, hide_bottom=False, hide_scroll=False,
                   hide_color=False, block_emoji=False,
-                  dedupe_window=0) -> FilterRules:
+                  dedupe_window=0, merge_similar=False,
+                  merge_window=DEFAULT_MERGE_WINDOW) -> FilterRules:
     """校验并编译规则；正则写错抛 ValueError（给 UI 直接展示）。"""
     words = clean_lines(keywords)
     patterns: list[re.Pattern] = []
@@ -98,13 +106,23 @@ def compile_rules(keywords=(), regexes=(), min_len=0, max_len=0,
     except (TypeError, ValueError):
         raise ValueError("去重时间窗要填数字（秒）") from None
     window = max(0.0, min(MAX_DEDUPE_WINDOW, window))
+    try:
+        merge_gap = float(merge_window if merge_window is not None
+                          else DEFAULT_MERGE_WINDOW)
+    except (TypeError, ValueError):
+        raise ValueError("合并时间窗要填数字（秒）") from None
+    if merge_gap != merge_gap:      # NaN
+        merge_gap = DEFAULT_MERGE_WINDOW
+    merge_gap = max(MIN_MERGE_WINDOW, min(MAX_MERGE_WINDOW, merge_gap))
     return FilterRules(keywords=words, regexes=tuple(patterns), min_len=lo,
                        max_len=hi, hide_top=bool(hide_top),
                        hide_bottom=bool(hide_bottom),
                        hide_scroll=bool(hide_scroll),
                        hide_color=bool(hide_color),
                        block_emoji=bool(block_emoji),
-                       dedupe_window=window)
+                       dedupe_window=window,
+                       merge_similar=bool(merge_similar),
+                       merge_window=merge_gap)
 
 
 def rules_from_config(config) -> FilterRules:
@@ -121,21 +139,53 @@ def rules_from_config(config) -> FilterRules:
             getattr(config, "filter_hide_color", False),
             getattr(config, "filter_block_emoji", False),
             getattr(config, "filter_dedupe_window", 0) or 0,
+            getattr(config, "filter_merge_similar", False),
+            getattr(config, "filter_merge_window", DEFAULT_MERGE_WINDOW),
         )
     except ValueError:
         logger.exception("配置里的过滤规则无效，先按不过滤处理")
         return FilterRules()
 
 
-def apply_filter(items, rules: FilterRules | None = None) -> tuple[list, int]:
-    """返回 (保留的弹幕, 被过滤掉的条数)。"""
+def merge_key(text) -> str:
+    """相似合并用的归一化键：去空白、转小写、去标点与 emoji。
+
+    只用来判断“是不是同一条弹幕的不同写法”（``哈哈哈哈`` / ``哈哈哈哈哈！``），
+    不做模糊匹配：归一化后必须完全相同才算相似。
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    kept = []
+    for ch in raw:
+        if ch.isspace():
+            continue
+        if _EMOJI_RE.search(ch):
+            continue
+        if unicodedata.category(ch)[0] in ("P", "S", "C"):
+            continue
+        kept.append(ch)
+    return "".join(kept).casefold()
+
+
+def apply_filter(items, rules: FilterRules | None = None,
+                 stats: dict | None = None) -> tuple[list, int]:
+    """返回 (保留的弹幕, 被过滤掉的条数)。
+
+    ``stats`` 可选：传字典进来会回填 ``merged``（其中因相似合并丢掉的条数），
+    方便调用方单独汇报“合并 N 条”；``dropped`` 本身已包含这部分。
+    """
     rules = rules or FilterRules()
+    if stats is not None:
+        stats["merged"] = 0
     if not rules.active:
         return list(items), 0
     words = tuple(w.casefold() for w in rules.keywords)
     kept: list = []
     dropped = 0
+    merged = 0
     seen_at: dict[str, float] = {}
+    merged_at: dict[str, float] = {}
     for item in items:
         text = getattr(item, "text", "") or ""
         stripped = text.strip()
@@ -160,6 +210,16 @@ def apply_filter(items, rules: FilterRules | None = None) -> tuple[list, int]:
             if key and last is not None and at - last <= rules.dedupe_window:
                 dropped += 1
                 continue
+        if rules.merge_similar and mode == 1:
+            at = float(getattr(item, "time", 0.0) or 0.0)
+            key = merge_key(stripped)
+            last = merged_at.get(key)
+            if key and last is not None and at - last <= rules.merge_window:
+                merged += 1
+                dropped += 1
+                continue
+            if key:
+                merged_at[key] = at
         if rules.block_emoji and _EMOJI_RE.search(text):
             dropped += 1
             continue
@@ -177,4 +237,6 @@ def apply_filter(items, rules: FilterRules | None = None) -> tuple[list, int]:
             dropped += 1
             continue
         kept.append(item)
+    if stats is not None:
+        stats["merged"] = merged
     return kept, dropped

@@ -9,7 +9,8 @@ sys.path.insert(0, str(ROOT))
 
 from core.danmaku import Danmaku  # noqa: E402
 from core.filter import (  # noqa: E402
-    FilterRules, apply_filter, clean_lines, compile_rules, rules_from_config,
+    FilterRules, apply_filter, clean_lines, compile_rules, merge_key,
+    rules_from_config,
 )
 
 
@@ -130,3 +131,114 @@ class ApplyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeKeyTest(unittest.TestCase):
+    def test_normalizes_whitespace_case(self):
+        self.assertEqual(merge_key(" 哈哈 "), "哈哈")
+        self.assertEqual(merge_key("哈 哈 哈"), "哈哈哈")
+        self.assertEqual(merge_key("ABC"), "abc")
+
+    def test_normalizes_punctuation_and_emoji(self):
+        self.assertEqual(merge_key("哈哈哈！"), "哈哈哈")
+        self.assertEqual(merge_key("哈哈哈,。?"), "哈哈哈")
+        self.assertEqual(merge_key("哈哈😀"), "哈哈")
+
+    def test_all_punctuation_becomes_empty(self):
+        self.assertEqual(merge_key("！？…"), "")
+        self.assertEqual(merge_key(""), "")
+        self.assertEqual(merge_key(None), "")
+
+
+class MergeCompileTest(unittest.TestCase):
+    def test_defaults_off(self):
+        rules = compile_rules()
+        self.assertFalse(rules.merge_similar)
+        self.assertEqual(rules.merge_window, 3.0)
+        self.assertFalse(rules.active)
+
+    def test_active_when_merge_on(self):
+        self.assertTrue(compile_rules(merge_similar=True).active)
+
+    def test_window_clamped(self):
+        self.assertEqual(compile_rules(merge_window=0.1).merge_window, 0.5)
+        self.assertEqual(compile_rules(merge_window=30).merge_window, 10.0)
+        self.assertEqual(compile_rules(merge_window=4).merge_window, 4.0)
+
+    def test_bad_window_rejected(self):
+        with self.assertRaises(ValueError) as cm:
+            compile_rules(merge_window="abc")
+        self.assertIn("合并时间窗", str(cm.exception))
+
+    def test_rules_from_config_reads_merge(self):
+        class Cfg:
+            filter_merge_similar = True
+            filter_merge_window = 5
+        rules = rules_from_config(Cfg())
+        self.assertTrue(rules.merge_similar)
+        self.assertEqual(rules.merge_window, 5.0)
+
+    def test_rules_from_config_defaults_off(self):
+        class Cfg:
+            pass
+        rules = rules_from_config(Cfg())
+        self.assertFalse(rules.merge_similar)
+        self.assertEqual(rules.merge_window, 3.0)
+
+
+class MergeApplyTest(unittest.TestCase):
+    def test_merges_similar_in_window(self):
+        items = [d("哈哈哈哈", time=1.0), d("哈哈 哈哈", time=2.0),
+                 d("哈哈哈哈！", time=2.5)]
+        kept, dropped = apply_filter(items, compile_rules(merge_similar=True))
+        self.assertEqual([x.time for x in kept], [1.0])
+        self.assertEqual(dropped, 2)
+
+    def test_window_boundary(self):
+        items = [d("哈哈", time=1.0), d("哈哈！", time=4.0),
+                 d("哈哈。", time=4.1)]
+        kept, dropped = apply_filter(
+            items, compile_rules(merge_similar=True, merge_window=3))
+        self.assertEqual([x.time for x in kept], [1.0, 4.1])
+        self.assertEqual(dropped, 1)
+
+    def test_only_scroll_mode_merged(self):
+        items = [d("哈哈", 1, 1.0), d("哈哈！", 4, 1.0), d("哈哈。", 5, 1.0)]
+        kept, dropped = apply_filter(items, compile_rules(merge_similar=True))
+        self.assertEqual([x.mode for x in kept], [1, 4, 5])
+        self.assertEqual(dropped, 0)
+
+    def test_different_text_not_merged(self):
+        items = [d("哈哈", time=1.0), d("嘿嘿", time=1.5)]
+        kept, dropped = apply_filter(items, compile_rules(merge_similar=True))
+        self.assertEqual([x.text for x in kept], ["哈哈", "嘿嘿"])
+        self.assertEqual(dropped, 0)
+
+    def test_punctuation_only_survives(self):
+        items = [d("！", time=1.0), d("？", time=1.5)]
+        kept, dropped = apply_filter(items, compile_rules(merge_similar=True))
+        self.assertEqual(len(kept), 2)
+        self.assertEqual(dropped, 0)
+
+    def test_dedupe_and_merge_no_double_count(self):
+        items = [d("哈哈", time=1.0), d("哈哈", time=2.0), d("哈哈！", time=2.5)]
+        stats = {}
+        kept, dropped = apply_filter(
+            items, compile_rules(dedupe_window=5, merge_similar=True,
+                                 merge_window=5), stats=stats)
+        self.assertEqual([x.time for x in kept], [1.0])
+        self.assertEqual(dropped, 2)
+        self.assertEqual(stats["merged"], 1)
+
+    def test_stats_default_zero(self):
+        stats = {}
+        kept, _ = apply_filter([d("哈哈")], compile_rules(), stats=stats)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(stats["merged"], 0)
+
+    def test_disabled_keeps_output_identical(self):
+        items = [d("哈哈", time=1.0), d("哈哈！", time=1.5),
+                 d("哈哈哈哈", time=9.0)]
+        kept, dropped = apply_filter(items, FilterRules())
+        self.assertEqual(kept, items)
+        self.assertEqual(dropped, 0)

@@ -391,6 +391,8 @@ class Config:
     filter_hide_color: bool = False
     filter_block_emoji: bool = False
     filter_dedupe_window: float = 0.0
+    filter_merge_similar: bool = False
+    filter_merge_window: float = 3.0
     max_on_screen: int = 0
     bottom_reserve: float = 0.17
     line_height: float = 1.0
@@ -521,6 +523,11 @@ class Config:
         out.filter_dedupe_window = _as_float(self.filter_dedupe_window, 0.0, 0.0,
                                              600.0, "filter_dedupe_window",
                                              warnings)
+        out.filter_merge_similar = _as_bool(self.filter_merge_similar, False,
+                                            "filter_merge_similar", warnings)
+        out.filter_merge_window = _as_float(self.filter_merge_window, 3.0, 0.5,
+                                            10.0, "filter_merge_window",
+                                            warnings)
         out.max_on_screen = _as_int(self.max_on_screen, 0, 0, 500,
                                     "max_on_screen", warnings)
         out.bottom_reserve = _as_float(self.bottom_reserve, 0.17, 0.0, 0.45,

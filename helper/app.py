@@ -28,8 +28,8 @@ from core.config import (SYNC_OFFSET_LIMIT, Config, atomic_write_text,
                          load_config)
 from core import dmcache
 from core.danmaku import Collected, Danmaku, DanmakuError, collect
-from core.filter import (FilterRules, apply_filter, clean_lines, compile_rules,
-                         rules_from_config)
+from core.filter import (DEFAULT_MERGE_WINDOW, FilterRules, apply_filter,
+                         clean_lines, compile_rules, rules_from_config)
 from core.potplayer import process_alive, write_ass
 from core.resolver import (Episode, HttpClient, ResolveError, ResolveResult,
                           Resolver)
@@ -51,6 +51,25 @@ SHOW_MARKER = "show"
 
 class HelperError(Exception):
     """可直接展示给用户的错误。"""
+
+
+def safe_filename(name) -> str:
+    """把视频标题变成可以当文件名的字符串。
+
+    去掉 Windows 不允许的 ``\\/:*?"<>|``、控制字符和首尾点/空白，压到 80 字，
+    空了就退回 ``danmaku``，保证导出 ASS 永远不会写失败。
+    """
+    raw = str(name or "").strip()
+    cleaned = []
+    for ch in raw:
+        if ch in '\\/:*?"<>|':
+            continue
+        if ord(ch) < 32 or ord(ch) == 127:
+            continue
+        cleaned.append(ch)
+    text = "".join(cleaned).strip().strip(".").strip()
+    text = text[:80].strip()
+    return text or "danmaku"
 
 
 @dataclass
@@ -929,10 +948,64 @@ class HelperApp:
             return os.path.join(self.config.local_dir, "macast-local-%s.ass" % pid)
         return self.config.ass_path
 
+    # ---- 导出 / 打开目录（0.7.2） ---------------------------------------
+    def ass_dir(self) -> str:
+        """当前 ASS 所在目录；没有可导出的内容时抛 HelperError。"""
+        if self._last_danmakus is None:
+            raise HelperError("还没加载过弹幕，没有可导出的 ASS")
+        path = self._ass_path()
+        if not os.path.isfile(path):
+            raise HelperError("ASS 文件不存在，请先重新加载一次弹幕")
+        folder = os.path.dirname(os.path.abspath(path))
+        if not folder or not os.path.isdir(folder):
+            raise HelperError("ASS 所在目录不存在：%s" % folder)
+        return folder
+
+    def export_ass(self, dest: str) -> str:
+        """把当前 ASS 复制到 dest 目录，返回目标文件路径（同名覆盖）。"""
+        if self._last_danmakus is None:
+            raise HelperError("还没加载过弹幕，没有可导出的 ASS")
+        source = self._ass_path()
+        if not os.path.isfile(source):
+            raise HelperError("ASS 文件不存在，请先重新加载一次弹幕")
+        folder = str(dest or "").strip()
+        if not folder:
+            raise HelperError("先选一个导出目录")
+        folder = os.path.abspath(folder)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            raise HelperError("导出目录不可用：%s" % e) from None
+        target = os.path.join(folder, safe_filename(self._last_title) + ".ass")
+        try:
+            shutil.copyfile(source, target)
+        except OSError as e:
+            raise HelperError("导出 ASS 失败：%s" % e) from None
+        logger.info("已导出 ASS：%s -> %s", source, target)
+        self._notify("on_status", "已导出 ASS：%s" % target)
+        return target
+
+    def open_ass_dir(self) -> str:
+        """用系统文件管理器打开 ASS 目录，返回该目录。"""
+        folder = self.ass_dir()
+        try:
+            if os.name == "nt":
+                os.startfile(folder)                    # noqa: S606
+            else:
+                opener = "open" if sys.platform == "darwin" else "xdg-open"
+                subprocess.Popen([opener, folder], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        except (OSError, AttributeError, ValueError) as e:
+            raise HelperError("打开目录失败：%s" % e) from None
+        return folder
+
     def _render_body(self, danmakus, title: str) -> tuple[str, int, int]:
         """按当前过滤规则 + 单条/用户屏蔽 + 时间轴偏移生成 ASS。"""
         self.refresh_state()
-        kept, dropped = apply_filter(danmakus, self._filter_rules)
+        stats: dict = {}
+        kept, dropped = apply_filter(danmakus, self._filter_rules, stats=stats)
+        if stats.get("merged"):
+            logger.debug("相似合并掉 %d 条", stats["merged"])
         dmids, users = (self.blocked_for(self._last_cid)
                         if self._last_cid is not None else (set(), set()))
         if dmids or users:
@@ -1002,7 +1075,9 @@ class HelperApp:
     def set_filters(self, keywords=(), regexes=(), min_len=0, max_len=0,
                     hide_top=False, hide_bottom=False, hide_scroll=False,
                     hide_color=False, block_emoji=False,
-                    dedupe_window=0, max_on_screen=0) -> tuple[int, int]:
+                    dedupe_window=0, max_on_screen=0,
+                    merge_similar=False,
+                    merge_window=DEFAULT_MERGE_WINDOW) -> tuple[int, int]:
         """校验并保存过滤规则；已加载过弹幕就立刻重算并重投。
 
         返回 (显示条数, 过滤条数)；还没加载过弹幕时返回 (0, 0)。
@@ -1010,7 +1085,9 @@ class HelperApp:
         try:
             rules = compile_rules(keywords, regexes, min_len, max_len,
                                   hide_top, hide_bottom, hide_scroll, hide_color,
-                                  block_emoji, dedupe_window)
+                                  block_emoji, dedupe_window,
+                                  merge_similar=merge_similar,
+                                  merge_window=merge_window)
         except ValueError as e:
             raise HelperError(str(e)) from None
         self._filter_rules = rules
@@ -1024,6 +1101,8 @@ class HelperApp:
         self.config.filter_hide_color = rules.hide_color
         self.config.filter_block_emoji = rules.block_emoji
         self.config.filter_dedupe_window = rules.dedupe_window
+        self.config.filter_merge_similar = rules.merge_similar
+        self.config.filter_merge_window = rules.merge_window
         try:
             cap = int(max_on_screen or 0)
         except (TypeError, ValueError):
@@ -1321,6 +1400,12 @@ class HelperApp:
             window = 0.0
         if window:
             parts.append("%g 秒内去重" % window)
+        if getattr(cfg, "filter_merge_similar", False):
+            try:
+                gap = float(cfg.filter_merge_window or DEFAULT_MERGE_WINDOW)
+            except (TypeError, ValueError):
+                gap = DEFAULT_MERGE_WINDOW
+            parts.append("%g 秒内合并相似" % gap)
         lo = int(cfg.filter_min_len or 0)
         hi = int(cfg.filter_max_len or 0)
         if lo and hi:

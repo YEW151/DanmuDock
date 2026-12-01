@@ -713,6 +713,8 @@ class HelperUI:
         menu.add_command(label="查看日志…", command=self.open_log_viewer)
         menu.add_command(label="打开日志文件", command=self._open_log)
         menu.add_command(label="打开数据目录", command=self._open_dir)
+        menu.add_command(label="导出 ASS…", command=self._export_ass)
+        menu.add_command(label="打开 ASS 目录", command=self._open_ass_dir)
         menu.add_command(label="清理缓存…", command=self.open_cache_cleaner)
         menu.add_command(label="强制刷新弹幕（忽略缓存）",
                          command=self._on_force_reload)
@@ -2095,6 +2097,21 @@ class HelperUI:
                                                                      ipady=SPACE_XS)
         tk.Label(adv, text="秒内重复的相同弹幕（0/空=关闭）", bg=CARD, fg=TEXT,
                  font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(SPACE_XS, 0))
+        merge_row = tk.Frame(adv, bg=CARD)
+        merge_row.pack(fill="x", pady=(SPACE_XS, 0))
+        merge_var = tk.BooleanVar(value=bool(cfg.filter_merge_similar))
+        tk.Checkbutton(merge_row, text="合并相似滚动弹幕", variable=merge_var,
+                       bg=CARD, activebackground=CARD, fg=TEXT, anchor="w",
+                       font=(FONT_UI, FONT_BODY)).pack(side="left")
+        tk.Label(merge_row, text="窗口", bg=CARD, fg=TEXT,
+                 font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(SPACE_L, SPACE_XS))
+        merge_win_var = tk.StringVar(value="%g" % (cfg.filter_merge_window or 3))
+        tk.Entry(merge_row, textvariable=merge_win_var, width=6, bd=0, relief="flat",
+                 bg=SURFACE, fg=TEXT, justify="center", highlightthickness=1,
+                 highlightbackground=BORDER, font=(FONT_UI, FONT_BODY)).pack(
+                     side="left", ipady=SPACE_XS)
+        tk.Label(merge_row, text="秒内（0.5–10，只合并滚动）", bg=CARD, fg=MUTED,
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(SPACE_XS, 0))
 
         nums = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
@@ -2274,6 +2291,8 @@ class HelperUI:
             color_var.set(False)
             emoji_var.set(False)
             dedupe_var.set("")
+            merge_var.set(False)
+            merge_win_var.set("3")
             density_var.set("0")
             min_var.set("")
             max_var.set("")
@@ -2302,7 +2321,9 @@ class HelperUI:
                     hide_color=bool(color_var.get()),
                     block_emoji=bool(emoji_var.get()),
                     dedupe_window=dedupe_var.get().strip() or 0,
-                    max_on_screen=density_var.get())
+                    max_on_screen=density_var.get(),
+                    merge_similar=bool(merge_var.get()),
+                    merge_window=merge_win_var.get().strip() or 0)
             except (HelperError, ValueError) as e:
                 messagebox.showerror("过滤规则无效", str(e), parent=win)
                 return
@@ -2722,6 +2743,26 @@ class HelperUI:
 
     def _open_dir(self) -> None:
         self._open_path(self.app.config.setting_dir)
+
+    def _export_ass(self) -> None:
+        """把当前 ASS 导到用户选的目录；没有弹幕/文件缺失由 app 抛中文原因。"""
+        folder = filedialog.askdirectory(parent=self.root, title="选择 ASS 导出目录")
+        if not folder:
+            return
+        try:
+            target = self.app.export_ass(folder)
+        except HelperError as e:
+            messagebox.showerror("导出 ASS", str(e), parent=self._msg_parent())
+            return
+        self._set_status("已导出 ASS：%s" % target)
+
+    def _open_ass_dir(self) -> None:
+        try:
+            folder = self.app.open_ass_dir()
+        except HelperError as e:
+            messagebox.showerror("打开 ASS 目录", str(e), parent=self._msg_parent())
+            return
+        self._set_status("已打开 ASS 目录：%s" % folder)
 
     def open_cache_cleaner(self) -> None:
         """手动选择要清理的缓存：每个文件标明类型/用途，当前字幕只清空不删。"""
