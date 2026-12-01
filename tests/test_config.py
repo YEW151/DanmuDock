@@ -54,11 +54,12 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(loaded.http_token, token)
         self.assertEqual(loaded.setting_dir, str(self.dir))
 
-    def test_auto_update_default_off(self):
+    def test_auto_update_default_on(self):
+        """0.7.1 起默认开着：装好就会自动下更新，但装不装仍由用户点。"""
         cfg = Config(setting_dir=str(self.dir))
-        self.assertFalse(cfg.auto_update)
+        self.assertTrue(cfg.auto_update)
         out, warnings = cfg.normalized()
-        self.assertFalse(out.auto_update)
+        self.assertTrue(out.auto_update)
         self.assertEqual(warnings, [])
 
     def test_auto_update_roundtrip(self):
@@ -71,18 +72,27 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(json.loads(self.path.read_text(encoding="utf-8"))
                         ["auto_update"])
 
-    def test_old_config_without_auto_update_defaults_off(self):
+    def test_auto_update_off_roundtrip_keeps_user_choice(self):
+        """用户在关于页关掉后，写盘再读回来仍然是关，升级不擅自打开。"""
+        cfg = Config(setting_dir=str(self.dir))
+        cfg.auto_update = False
+        cfg.save()
+        loaded, warnings = load_config(str(self.path))
+        self.assertEqual(warnings, [])
+        self.assertFalse(loaded.auto_update)
+
+    def test_old_config_without_auto_update_defaults_on(self):
         cfg = Config(setting_dir=str(self.dir))
         data = cfg.to_dict()
         data.pop("auto_update", None)
         self.path.write_text(json.dumps(data), encoding="utf-8")
         loaded, warnings = load_config(str(self.path))
-        self.assertFalse(loaded.auto_update)
+        self.assertTrue(loaded.auto_update)
         self.assertFalse(any("auto_update" in w for w in warnings))
 
     def test_bad_auto_update_warns_and_falls_back(self):
         cfg, warnings = Config(auto_update="yes").normalized()
-        self.assertFalse(cfg.auto_update)
+        self.assertTrue(cfg.auto_update)        # 坏值回退到默认值（开）
         self.assertTrue(any("auto_update" in w for w in warnings))
 
     def test_missing_file_creates_defaults(self):

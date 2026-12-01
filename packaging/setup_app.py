@@ -4,16 +4,18 @@
 install.ps1（备份旧文件、复制助手/渲染器、切 Macast Renderer、建快捷方式），
 再把 uninstall.bat/uninstall.ps1 复制到 %LOCALAPPDATA%\\DanmuDock 供以后卸载。
 
-0.7.0 P3：视觉与助手主界面同一套令牌（helper/tokens.py），窗口可缩放、
+0.7.0 P3（0.7.1 增加静默安装）：视觉与助手主界面同一套令牌（helper/tokens.py），窗口可缩放、
 DPI 感知、说明文字随宽度折行；单窗口四态：准备开始 / 安装中 / 安装完成 / 安装失败。
 安装逻辑（--dry-run、install()、备份、事件队列、按钮禁用与重试、对话框文案）不变。
 
 构建：packaging/build-setup.ps1
-自检：DanmuDock-0.7.0-setup.exe --dry-run（只解压校验，退出码 0）
+自检：DanmuDock-0.7.1-setup.exe --dry-run（只解压校验，退出码 0）
+自动更新：DanmuDock-0.7.1-setup.exe --silent --wait-pid <pid> --relaunch --log <path>
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import queue
 import shutil
@@ -21,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,9 +36,14 @@ from helper.tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DANGER,  # noqa: E
                            PAGE, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SURFACE,
                            TEXT, TEXT_ALT)
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 PAYLOAD = "DanmuDock-%s-win64.zip" % VERSION
 CREATE_NO_WINDOW = 0x08000000
+DEFAULT_LOG_NAME = "DanmuDock-update.log"
+WAIT_PID_LIMIT = 30.0        # 等旧进程退出的最长时间（秒）
+WAIT_PID_STEP = 0.25
+RELAUNCH_SUBDIR = os.path.join("xfangfang", "Macast", "helper")
+RELAUNCH_NAME = "DanmuDock.exe"
 
 _DPI_READY = False
 
@@ -275,11 +283,148 @@ def gui() -> int:
     return 0
 
 
-def main() -> int:
-    if "--dry-run" in sys.argv:
+# ---- 静默安装（供小助手自动更新调用） -----------------------------------
+
+
+def default_log_path() -> str:
+    """没给 --log 时写系统临时目录：安装器可能被小助手从任何目录拉起。"""
+    return os.path.join(tempfile.gettempdir(), DEFAULT_LOG_NAME)
+
+
+def make_file_log(path: str):
+    """返回 ``log(text)``：同时写日志文件与 stdout。
+
+    打包成无控制台程序时 stdout 不存在，打印失败不影响安装。
+    """
+
+    def log(text: str) -> None:
+        line = "[%s] %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), text)
+        try:
+            print(text)
+        except Exception:  # noqa: BLE001 - 无控制台时 sys.stdout 为 None
+            pass
+        try:
+            folder = os.path.dirname(os.path.abspath(path))
+            if folder:
+                os.makedirs(folder, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass        # 日志写不进去也要把安装做完
+    return log
+
+
+def pid_alive(pid) -> bool:
+    """判断进程是否还活着（不依赖 psutil）。"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+        except Exception:  # noqa: BLE001 - 极端精简环境
+            return False
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x00100000, False, pid)   # SYNCHRONIZE
+        if not handle:
+            return False
+        try:
+            # WAIT_TIMEOUT(0x102) = 还活着；WAIT_OBJECT_0(0) = 已退出
+            return kernel32.WaitForSingleObject(handle, 0) == 0x00000102
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def wait_pid(pid, limit: float = WAIT_PID_LIMIT,
+             step: float = WAIT_PID_STEP) -> bool:
+    """等旧进程退出；超时返回 False，不无限等（否则永远装不上）。"""
+    deadline = time.monotonic() + max(0.0, float(limit))
+    while pid_alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(step)
+    return True
+
+
+def relaunch_path() -> str:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, RELAUNCH_SUBDIR, RELAUNCH_NAME)
+
+
+def relaunch(log) -> bool:
+    """装完把助手拉起来；找不到 exe 只记日志，不算安装失败。"""
+    exe = relaunch_path()
+    if not os.path.exists(exe):
+        log("没有找到 %s，跳过重启" % exe)
+        return False
+    try:
+        kwargs = {}
+        if os.name == "nt":
+            kwargs["creationflags"] = CREATE_NO_WINDOW
+        subprocess.Popen([exe, "--show"], **kwargs)
+    except OSError as e:
+        log("重启助手失败：%s" % e)
+        return False
+    log("已重新启动助手")
+    return True
+
+
+def silent_install(args) -> int:
+    """``--silent`` 主流程：不建窗口，日志写文件，返回进程退出码。"""
+    log_path = args.log or default_log_path()
+    log = make_file_log(log_path)
+    log("DanmuDock %s 静默安装开始（日志：%s）" % (VERSION, log_path))
+    if args.wait_pid:
+        log("等待旧进程 %s 退出…" % args.wait_pid)
+        if not wait_pid(args.wait_pid):
+            log("等待旧进程退出超时（%g 秒），安装中止" % WAIT_PID_LIMIT)
+            return 1
+        log("旧进程已退出")
+    try:
+        install(log)
+    except Exception as exc:  # noqa: BLE001 - 失败原因写进日志给用户看
+        log("安装失败：%s" % exc)
+        return 1
+    log("安装完成")
+    if args.relaunch:
+        relaunch(log)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="DanmuDock 安装器")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="只解压校验内嵌安装包，不安装")
+    ap.add_argument("--silent", action="store_true",
+                    help="静默安装：不显示窗口，日志写文件")
+    ap.add_argument("--log", default="", help="静默安装的日志路径")
+    ap.add_argument("--wait-pid", type=int, default=0, metavar="PID",
+                    help="安装前等待该进程退出（最多 %g 秒）" % WAIT_PID_LIMIT)
+    ap.add_argument("--relaunch", action="store_true",
+                    help="安装完成后重新启动小助手")
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.dry_run:      # --silent --dry-run 也走这里：只解压校验
         with tempfile.TemporaryDirectory(prefix="DanmuDock-setup-test-") as tmp:
             print("payload-ok:", extract_payload(tmp))
         return 0
+    if args.silent:
+        return silent_install(args)
     return gui()
 
 

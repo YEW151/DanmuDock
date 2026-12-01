@@ -29,14 +29,13 @@ from .fab_place import place_edge_tab
 from .local_media import search_keyword
 from .ui_texts import idle_texts
 # 颜色 / 字号 / 间距 / 字体族只有一处来源：helper/tokens.py
-from .tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DISABLED,
+from .tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DANGER, DISABLED,
                      FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DIALOG,
                      FONT_DISPLAY, FONT_MONO, FONT_TITLE, FONT_UI, HOVER,
                      MUTED, PAGE, SELECT, SPACE_L, SPACE_M, SPACE_S, SPACE_XL,
                      SPACE_XS, SPACE_XXL, STATUS_BG, SURFACE, TEXT, TEXT_ALT)
 from .tokens import OK as OK_COLOR  # noqa: E402 - 旧名沿用，语义同 tokens.OK
-from .update import (CHANGELOG_URL, RELEASES_URL, REPO_URL, UpdateError,
-                     UpdateInfo, check_latest)
+from .update import CHANGELOG_URL, RELEASES_URL, REPO_URL, UpdateInfo
 from .win_reload import foreground_pid, window_rect_for_pid
 
 logger = logging.getLogger("bili.helper.ui")
@@ -162,6 +161,7 @@ class HelperUI:
         self._tray = None
         self._about_win = None
         self._about_apply = None
+        self._about_update = None
         self._latest_update = None
         self._fab_hover = False
         self._fab_idle_alpha = FAB_ALPHA_OUT
@@ -222,7 +222,7 @@ class HelperUI:
         self.root.after(400, self._fab_tick)
         self.root.after(1000, self._tick)
         if getattr(app.config, "auto_update", False):
-            # 启动后延迟检查，不阻塞首屏；只提示，不下载/安装。
+            # 启动后延迟检查并自动下好安装包，不阻塞首屏；装不装仍由用户点。
             self.root.after(3000, self._auto_check_update)
 
     # ---- 构建 ----------------------------------------------------------
@@ -2822,31 +2822,37 @@ class HelperUI:
 
     # ---- 关于 / 更新检查 -----------------------------------------------
     def _auto_check_update(self) -> None:
-        """启动时的后台检查：只取 Release 信息，发现新版只提示。"""
-        def work():
-            try:
-                info = check_latest(__version__)
-            except UpdateError as e:
-                logger.info("启动时检查更新跳过：%s", e)
-                return
-            except Exception:
-                logger.exception("启动时检查更新失败")
-                return
-            self._post(self._apply_auto_update, info)
+        """启动时的后台检查：交给 app 统一管，失败原因会进状态栏。"""
+        try:
+            self.app.check_update(auto_download=True)
+        except Exception:  # noqa: BLE001 - 后台线程里不能把异常抛出去
+            logger.exception("启动时检查更新失败")
+            self._set_status("启动时检查更新失败，可到关于页手动重试")
 
-        threading.Thread(target=work, daemon=True,
-                         name="update-check-startup").start()
+    def on_update(self, snapshot: dict) -> None:
+        """app 的更新状态变了（检查/下载进度/失败）：一律回主线程处理。"""
+        self._post(self._apply_update_state, snapshot)
 
-    def _apply_auto_update(self, info: UpdateInfo) -> None:
-        self._latest_update = info
-        refresh = self._about_apply
-        if refresh is not None:
-            try:
-                refresh(info)  # 关于页正好开着：同步显示 Release notes
-            except tk.TclError:
-                self._about_apply = None
-        if info.newer:
-            self._set_status("发现新版本 v%s，关于页可看更新日志" % info.version)
+    def _apply_update_state(self, snapshot: dict) -> None:
+        snap = snapshot or {}
+        state = snap.get("state", "")
+        version = snap.get("version") or ""
+        message = snap.get("error") or ""
+        if state == "error":
+            self._set_status("更新失败：%s" % (message or "原因未知"))
+        elif state == "ready":
+            self._set_status("新版本 v%s 已下好，关于页可“重启并安装”" % version)
+        elif state == "installing":
+            self._set_status("正在安装 v%s，助手会自己重启" % version)
+        elif state == "idle" and snap.get("newer"):
+            self._set_status("发现新版本 v%s，关于页可看更新日志" % version)
+        refresh = self._about_update
+        if refresh is None:
+            return
+        try:
+            refresh(snap)          # 关于页正好开着：同步进度条与按钮
+        except tk.TclError:
+            self._about_update = None
 
     def open_about(self) -> None:
         """模态“关于”页：版本/作者/许可证/GitHub、自动检查开关、更新日志。"""
@@ -2880,6 +2886,7 @@ class HelperUI:
             if self._about_win is win:
                 self._about_win = None
             self._about_apply = None
+            self._about_update = None
             try:
                 win.destroy()
             except tk.TclError:
@@ -2951,22 +2958,38 @@ class HelperUI:
             command=toggle_auto, bg=CARD, activebackground=CARD, fg=TEXT,
             selectcolor=CARD, anchor="w", font=(FONT_UI, FONT_CAPTION)).pack(
                 anchor="w", padx=SPACE_M, pady=(SPACE_XS, 0))
-        tk.Label(update_card, text="只检查并提示，不静默安装。",
+        tk.Label(update_card, text="发现新版会先下好并校验，等你点“重启并安装”。",
                  bg=CARD, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(
                      anchor="w", padx=SPACE_XXL, pady=(0, SPACE_XS))
 
         status_var = tk.StringVar(value="")
         update_url = [RELEASES_URL]
-        checking = [False]
 
         action = tk.Frame(update_card, bg=CARD)
         action.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, SPACE_XS))
         check_btn = self._btn(action, "检查更新", lambda: start_check())
         check_btn.pack(side="left")
+        install_btn = self._btn(action, "重启并安装", lambda: on_install(),
+                                primary=True)
         status_label = tk.Label(action, textvariable=status_var, bg=CARD,
                                 fg=MUTED, anchor="w", justify="left",
                                 wraplength=_px(360), font=(FONT_UI, FONT_CAPTION))
         status_label.pack(side="left", fill="x", expand=True, padx=(SPACE_M, 0))
+
+        bar_row = tk.Frame(update_card, bg=CARD)
+        bar = ttk.Progressbar(bar_row, mode="determinate", maximum=100,
+                              value=0)
+        bar.pack(side="left", fill="x", expand=True)
+        percent_var = tk.StringVar(value="")
+        tk.Label(bar_row, textvariable=percent_var, bg=CARD, fg=MUTED, width=5,
+                 anchor="e", font=(FONT_UI, FONT_CAPTION)).pack(
+                     side="left", padx=(SPACE_S, 0))
+
+        error_var = tk.StringVar(value="")
+        error_label = tk.Label(update_card, textvariable=error_var, bg=CARD,
+                               fg=DANGER, anchor="w", justify="left",
+                               wraplength=_px(360),
+                               font=(FONT_UI, FONT_CAPTION))
 
         links = tk.Frame(update_card, bg=CARD)
         links.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, SPACE_XS))
@@ -3021,51 +3044,91 @@ class HelperUI:
                 heading = "当前已是最新 v%s\n\n" % __version__
             set_notes(heading + (notes or "暂无更新日志"))
 
-        def finish_ok(release: UpdateInfo) -> None:
-            checking[0] = False
-            if not win.winfo_exists():
-                return
-            check_btn.configure(state="normal", text="检查更新")
-            apply_info(release)
+        def set_error(text: str) -> None:
+            """错误行只在真有原因时出现，平时不白占位置。"""
+            error_var.set(text)
+            if text:
+                if not error_label.winfo_ismapped():
+                    error_label.pack(fill="x", padx=SPACE_L,
+                                     pady=(0, SPACE_XS), before=links)
+            elif error_label.winfo_ismapped():
+                error_label.pack_forget()
 
-        def finish_error(message: str) -> None:
-            checking[0] = False
+        def apply_snapshot(snapshot: dict) -> None:
+            """把 app 的更新状态映射到界面：进度条、主按钮、错误行。"""
             if not win.winfo_exists():
                 return
-            check_btn.configure(state="normal", text="检查更新")
-            status_var.set(message)
-            if "暂无更新日志" in message:
-                set_notes("暂无更新日志")
+            snap = snapshot or {}
+            state = snap.get("state") or "idle"
+            progress = int(snap.get("progress") or 0)
+            version = snap.get("version") or ""
+            busy = state in ("checking", "downloading", "installing")
+            if state in ("downloading", "installing"):
+                bar.configure(value=progress)
+                percent_var.set("%d%%" % progress)
+                if not bar_row.winfo_ismapped():
+                    bar_row.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_XS),
+                                 before=links)
+            else:
+                bar.configure(value=0)
+                percent_var.set("")
+                if bar_row.winfo_ismapped():
+                    bar_row.pack_forget()
+            check_btn.configure(
+                state="disabled" if busy else "normal",
+                text="正在检查…" if state == "checking" else "检查更新")
+            if state == "ready":
+                install_btn.configure(text=("重启并安装 v%s" % version
+                                           if version else "重启并安装"))
+                if not install_btn.winfo_ismapped():
+                    install_btn.pack(side="left", padx=(0, SPACE_M),
+                                     before=check_btn)
+            elif install_btn.winfo_ismapped():
+                install_btn.pack_forget()
+            set_error((snap.get("error") or "") if state == "error" else "")
+            if state == "checking":
+                status_var.set("正在检查…")
+            elif state == "downloading":
+                status_var.set("正在下载安装包…")
+            elif state == "installing":
+                status_var.set("正在安装，助手会自己重启…")
+            elif state == "ready":
+                status_var.set("新版本 v%s 已下好，点“重启并安装”" % version)
+            elif state == "error":
+                status_var.set("更新没成功，可点“检查更新”重试")
+            release = self.app.update_info or self._latest_update
+            if release is not None:
+                apply_info(release)
+
+        def on_install() -> None:
+            """点“重启并安装”：安装器起来后本进程就退出，这里只负责报错。"""
+            try:
+                self.app.install_update()
+            except HelperError as e:
+                set_error(str(e))
+                status_var.set("安装没能开始，原因见下方红字")
 
         def start_check() -> None:
-            if checking[0]:
-                return
-            checking[0] = True
-            check_btn.configure(state="disabled", text="正在检查…")
+            set_error("")
             status_var.set("正在检查…")
-
-            def work():
-                try:
-                    release = check_latest(__version__)
-                except UpdateError as e:
-                    self._post(finish_error, str(e))
-                except Exception as e:  # noqa: BLE001 - 离线也不能崩
-                    logger.exception("检查更新失败")
-                    self._post(finish_error, "检查更新失败：%s" % e)
-                else:
-                    self._post(finish_ok, release)
-
-            threading.Thread(target=work, daemon=True,
-                             name="update-check").start()
+            check_btn.configure(state="disabled", text="正在检查…")
+            try:
+                self.app.check_update(auto_download=True)
+            except Exception as e:  # noqa: BLE001 - 离线也不能把界面带崩
+                logger.exception("检查更新失败")
+                check_btn.configure(state="normal", text="检查更新")
+                set_error("检查更新失败：%s" % e)
 
         bind_download(RELEASES_URL)
         self._about_apply = apply_info
-        cached = self._latest_update
+        self._about_update = apply_snapshot
+        cached = self.app.update_info or self._latest_update
         if cached is not None:
             apply_info(cached)
         else:
             set_notes("点击“检查更新”查看最新更新日志。\n\n"
-                      "只检查并提示，不会自动下载或安装。")
+                      "发现新版会先下好并校验，等你点“重启并安装”。")
+        apply_snapshot(self.app.update_snapshot())
 
         footer = tk.Frame(inner, bg=PAGE)
         footer.pack(fill="x")

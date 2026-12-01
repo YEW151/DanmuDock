@@ -5,7 +5,7 @@
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![version](https://img.shields.io/badge/version-0.7.0-orange)
+![version](https://img.shields.io/badge/version-0.7.1-orange)
 
 ![DanmuDock 在 PotPlayer 上的效果](assets/potplayer_danmaku_demo.png)
 

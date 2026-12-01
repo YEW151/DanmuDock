@@ -43,6 +43,14 @@ jobs:
       - name: Build setup installer
         shell: pwsh
         run: ./packaging/build-setup.ps1
+      - name: Smoke test setup --silent --dry-run
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist-setup\*-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "没有生成 setup.exe" }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '--silent','--dry-run' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "setup --silent --dry-run 失败：$($p.ExitCode)" }
+          Write-Host "setup silent dry-run ok"
       - name: Smoke test --doctor
         shell: pwsh
         run: |

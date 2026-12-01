@@ -2,6 +2,22 @@
 
 本项目从 0.6.0 开始按 [Semantic Versioning](https://semver.org/) 和 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 记录。
 
+## [0.7.1] - 2026-12-01
+
+「自己把自己升级」。
+
+### Added
+- 自动更新：启动时检查（默认开，可在关于页关）→ 后台下载 `DanmuDock-<v>-setup.exe` → 按 `SHA256SUMS.txt` 校验 → 关于页「重启并安装」→ 静默安装并自动重开。
+- 安装器新增 `--silent / --wait-pid / --relaunch / --log`，无窗口也能安装；`--silent --dry-run` 供构建自检。
+- 下载只放行本项目 Release 资产（含 302 后的 GitHub CDN 域名），SHA256 不符立即删包。
+
+### Changed
+- 关于页：进度条、下载百分比、失败原因红字、可重试；检查失败不再只写日志。
+- `auto_update` 默认改为开；老配置里显式关掉的不覆盖。
+
+### Fixed
+- 检查更新在无网络/超时/403 时不再静默失败，状态栏给一次可见提示。
+
 ## [0.7.0] - 2026-12-01
 
 「看得清、点得准」：界面令牌化、高 DPI 适配、设置页重构。

@@ -38,6 +38,9 @@ from core.search import SearchError, SearchHit, search_bilibili, suggest_titles
 from . import __version__, local_media, win_reload
 from .bridge import ClipboardWatcher, LocalBridge
 from .state import MediaState, StateStore
+from .update import (RELEASES_URL, UpdateError, UpdateInfo, check_latest,
+                     download, fetch_sums, pick_setup_asset, pick_sums_url,
+                     verify_sha256)
 
 logger = logging.getLogger("bili.helper.app")
 
@@ -251,6 +254,15 @@ def local_pid_of(key: str) -> str:
 
 
 class HelperApp:
+    # 自动更新状态（0.7.1）：idle → checking → downloading → ready → installing
+    UPDATE_IDLE = "idle"
+    UPDATE_CHECKING = "checking"
+    UPDATE_DOWNLOADING = "downloading"
+    UPDATE_READY = "ready"
+    UPDATE_INSTALLING = "installing"
+    UPDATE_ERROR = "error"
+    UPDATE_FOLDER = "DanmuDock-update"
+
     def __init__(self, config: Config, listener=None, state_path: str | None = None,
                  http: HttpClient | None = None, resolver=None, collector=None,
                  bridge_factory=LocalBridge, reloader=None, searcher=None,
@@ -295,6 +307,14 @@ class HelperApp:
         self._locals_ts = 0.0
         self._locals_cache: list = []
         self._filter_rules = rules_from_config(config)
+        # 自动更新（0.7.1）：状态、下载进度、错误原因、下好的安装包路径
+        self.update_state = self.UPDATE_IDLE
+        self.update_progress = 0
+        self.update_error = ""
+        self.update_info: UpdateInfo | None = None
+        self.update_path = ""
+        self._update_lock = threading.Lock()
+        self._update_cancel = False
 
     @property
     def sync_offset(self) -> float:
@@ -1795,6 +1815,153 @@ class HelperApp:
             if instance is not None:
                 instance.release()
             os._exit(0)
+
+    # ---- 自动更新（0.7.1） ---------------------------------------------
+    def update_folder(self) -> str:
+        """安装包下载目录：系统临时目录下的固定子目录，不污染用户缓存。"""
+        base = (os.environ.get("TEMP") or os.environ.get("TMP")
+                or os.path.expanduser("~"))
+        return os.path.join(base, self.UPDATE_FOLDER)
+
+    def can_install(self) -> bool:
+        """只有打包后的 exe 能静默安装；源码运行让用户去 Releases 手动下。"""
+        return bool(getattr(sys, "frozen", False))
+
+    def update_snapshot(self) -> dict:
+        """给 UI 的一份只读快照，UI 不用到处摸内部字段。"""
+        info = self.update_info
+        return {
+            "state": self.update_state,
+            "progress": int(self.update_progress),
+            "error": self.update_error,
+            "version": info.version if info is not None else "",
+            "newer": bool(info.newer) if info is not None else False,
+            "path": self.update_path,
+            "can_install": self.can_install(),
+        }
+
+    def _set_update(self, state: str, progress=None, error=None) -> None:
+        self.update_state = state
+        if progress is not None:
+            self.update_progress = max(0, min(100, int(progress)))
+        if error is not None:
+            self.update_error = str(error)
+        self._notify("on_update", self.update_snapshot())
+
+    def check_update(self, auto_download: bool = True) -> None:
+        """后台检查更新；``auto_download`` 时顺手把安装包下好（但不安装）。
+
+        全程通过 ``on_update(snapshot)`` 通知 UI；正在检查/下载/安装时直接忽略。
+        """
+        with self._update_lock:
+            busy = self.update_state in (self.UPDATE_CHECKING,
+                                         self.UPDATE_DOWNLOADING,
+                                         self.UPDATE_INSTALLING)
+            if busy:
+                return
+            cached = (self.update_state == self.UPDATE_READY
+                      and bool(self.update_path))
+        if cached:            # 安装包已经在本地，直接把状态重报一遍
+            self._notify("on_update", self.update_snapshot())
+            return
+        self._update_cancel = False
+        self._set_update(self.UPDATE_CHECKING, progress=0, error="")
+        self._spawn(self._update_worker, bool(auto_download))
+
+    def _update_worker(self, auto_download: bool) -> None:
+        try:
+            info = check_latest(__version__)
+        except Exception as e:  # noqa: BLE001 - 网络问题不能把助手带崩
+            self._set_update(self.UPDATE_ERROR, error="检查更新失败：%s" % e)
+            return
+        self.update_info = info
+        if not info.newer:
+            self._set_update(self.UPDATE_IDLE, progress=0)
+            return
+        if not auto_download or not self.can_install():
+            # 只要检查结果，或者源码运行不值得白下整包
+            self._set_update(self.UPDATE_IDLE, progress=0)
+            return
+        try:
+            path = self._prepare_installer(info)
+        except (UpdateError, OSError) as e:
+            self._set_update(self.UPDATE_ERROR, error=str(e))
+            return
+        except Exception as e:  # noqa: BLE001 - 兜底：原因要给用户看
+            logger.exception("准备安装包失败")
+            self._set_update(self.UPDATE_ERROR,
+                             error="准备安装包失败：%s" % e)
+            return
+        self.update_path = path
+        self._set_update(self.UPDATE_READY, progress=100)
+
+    def _prepare_installer(self, info: UpdateInfo) -> str:
+        """下好安装包并按 SHA256SUMS.txt 校验，返回本地路径。"""
+        url, name = pick_setup_asset(info.assets, info.version)
+        sums = fetch_sums(pick_sums_url(info.assets))
+        expected = sums.get(name) or sums.get(os.path.basename(name)) or ""
+        if not expected:
+            raise UpdateError("校验清单里没有 %s，已停止下载" % name)
+        folder = self.update_folder()
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, name)
+        if os.path.exists(dest):
+            try:
+                verify_sha256(dest, expected)
+                return dest          # 上次下好还没装，直接复用
+            except UpdateError:
+                logger.info("上次的安装包校验不通过，重新下载")
+        self._set_update(self.UPDATE_DOWNLOADING, progress=0)
+        download(url, dest, progress=self._on_download_progress,
+                 cancel=lambda: self._update_cancel)
+        verify_sha256(dest, expected)
+        return dest
+
+    def _on_download_progress(self, percent) -> None:
+        """下载进度：只在整数百分比变化时通知，别把 UI 事件队列灌满。"""
+        if self.update_state != self.UPDATE_DOWNLOADING:
+            return
+        try:
+            percent = max(0, min(100, int(percent)))
+        except (TypeError, ValueError):
+            return
+        if percent <= self.update_progress:
+            return
+        self.update_progress = percent
+        self._notify("on_update", self.update_snapshot())
+
+    def install_update(self) -> None:
+        """起安装器再退出自己：安装器带 --wait-pid 等我们退了才覆盖文件。"""
+        path = self.update_path
+        if not path or not os.path.isfile(path):
+            raise HelperError("还没下好安装包，请先检查更新")
+        if not self.can_install():
+            raise HelperError("当前是源码运行，请到 %s 手动下载安装包"
+                              % RELEASES_URL)
+        log_path = os.path.join(self.update_folder(), "install.log")
+        cmd = [path, "--silent", "--wait-pid", str(os.getpid()),
+               "--relaunch", "--log", log_path]
+        kwargs = {}
+        if os.name == "nt":
+            kwargs["creationflags"] = (subprocess.DETACHED_PROCESS
+                                       | subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            kwargs["start_new_session"] = True
+        self._set_update(self.UPDATE_INSTALLING, progress=100)
+        try:
+            subprocess.Popen(cmd, **kwargs)
+        except OSError as e:
+            self._set_update(self.UPDATE_ERROR, error="启动安装器失败：%s" % e)
+            raise HelperError("启动安装器失败：%s" % e) from None
+        logger.info("安装器已启动：%s（日志 %s）", path, log_path)
+        try:
+            self.shutdown()
+        except Exception:  # noqa: BLE001 - 退出前清理失败不该挡住安装
+            logger.exception("安装前清理失败")
+        instance = getattr(self, "instance", None)
+        if instance is not None:
+            instance.release()
+        os._exit(0)
 
     # ---- 生命周期 ------------------------------------------------------
     def start(self) -> None:

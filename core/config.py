@@ -403,7 +403,7 @@ class Config:
     cast_autostart: bool = True
     cast_popup: bool = False
     autostart: bool = False
-    auto_update: bool = False
+    auto_update: bool = True       # 0.7.1 起默认开：自动下更新，装不装仍由用户点
     state_dir: str = ""
     cache_dir: str = ""
 
@@ -539,7 +539,7 @@ class Config:
         out.cast_popup = _as_bool(self.cast_popup, False,
                                   "cast_popup", warnings)
         out.autostart = _as_bool(self.autostart, False, "autostart", warnings)
-        out.auto_update = _as_bool(self.auto_update, False, "auto_update",
+        out.auto_update = _as_bool(self.auto_update, True, "auto_update",
                                    warnings)
         cache = str(self.cache_dir or "").strip()
         if cache:

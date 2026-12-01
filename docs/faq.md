@@ -52,7 +52,7 @@ DanmuDock 用 `WM_DROPFILES` 通知重读。没反应时按 `Ctrl+Alt+Y`，或�
 
 > exe 属性里的作者/版权只是元数据，不是 Authenticode 签名；要减少 SmartScreen 提示需要代码签名证书（EV 证书见效最快）。
 
-当前版本（0.7.0）暂无代码签名证书。SmartScreen 提示时核对 Release 的 SHA256，再选择“仍要运行”。
+当前版本（0.7.1）暂无代码签名证书。SmartScreen 提示时核对 Release 的 SHA256，再选择“仍要运行”。
 
 ## 会收集我的数据吗？
 
