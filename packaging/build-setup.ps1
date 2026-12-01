@@ -18,6 +18,7 @@ try {
     --icon (Join-Path $Root "assets\icon.ico") `
     --version-file (Join-Path $Root "packaging\setup_version_info.txt") `
     --add-data "$zip;." `
+    --paths $Root `
     --distpath (Join-Path $Root "dist-setup") `
     --workpath (Join-Path $Root "build-setup") `
     (Join-Path $Root "packaging\setup_app.py")

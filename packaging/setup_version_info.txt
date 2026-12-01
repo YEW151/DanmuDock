@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(0, 6, 2, 0),
-    prodvers=(0, 6, 2, 0),
+    filevers=(0, 7, 0, 0),
+    prodvers=(0, 7, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -14,12 +14,12 @@ VSVersionInfo(
       StringTable('040904B0', [
         StringStruct('CompanyName', 'YEW151'),
         StringStruct('FileDescription', 'DanmuDock Installer'),
-        StringStruct('FileVersion', '0.6.2'),
+        StringStruct('FileVersion', '0.7.0'),
         StringStruct('InternalName', 'DanmuDockSetup'),
         StringStruct('LegalCopyright', 'Copyright (c) 2026 YEW151'),
-        StringStruct('OriginalFilename', 'DanmuDock-0.6.2-setup.exe'),
+        StringStruct('OriginalFilename', 'DanmuDock-0.7.0-setup.exe'),
         StringStruct('ProductName', 'DanmuDock Setup'),
-        StringStruct('ProductVersion', '0.6.2')
+        StringStruct('ProductVersion', '0.7.0')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])

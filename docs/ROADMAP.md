@@ -44,33 +44,35 @@
 > 目标：不改业务逻辑、不改配置契约；在 tkinter 内统一视觉与交互，不引入新 UI 框架（不做 WinUI/WebView）。
 > 方案：`docs/ui-modernization.md`；执行与验收：维护者 + 用户实机。
 > **计划偏差**：原 0.7.0「体验增强」三项移至 **0.7.1**（原文标注“可整条砍”），0.7.0 主题改为 UI 现代化。
+>
+> **进度（2026-12-01）**：P1 令牌/DPI、P3 安装器、P5 设置导航与主面板定高已随 0.7.0 发布；P2 组件化、P4 master-detail、P6a 键盘顺延到 0.7.x。
 
-### P1 令牌与 DPI（#1）
+### P1 令牌与 DPI
 
-- [ ] 新建 `helper/tokens.py`（零 tkinter 依赖）与 `tools/check_tokens.py`；`ui.py` 的颜色/字号/间距改用令牌；主程序加 `SetProcessDpiAwareness`。
+- [x] 新建 `helper/tokens.py`（零 tkinter 依赖）与 `tools/check_tokens.py`；`ui.py` 的颜色/字号/间距改用令牌；主程序加 `SetProcessDpiAwareness`。
 - 验收：`check_tokens.py` 报 0 处裸色值；418 项单测不红；Windows 125%/150% 下发虚消失。
 
-### P2 组件化（#2）
+### P2 组件化
 
 - [ ] 新建 `helper/widgets.py`（card / button / section / field / toggle / banner），`ui.py` 内替换手写控件。
 - 验收：6 个组件的纯逻辑单测；无 tkinter 环境 `import helper.widgets` 不报错；`ui.py` 无裸色值。
 
-### P3 安装器（#3）
+### P3 安装器
 
-- [ ] `setup_app.py` 接 tokens/widgets，单窗口三态（欢迎 / 安装中 / 完成 / 失败）+ 可缩放 + DPI；`build-setup.ps1` 加 `--paths`。
+- [x] `setup_app.py` 接 tokens/widgets，单窗口三态（欢迎 / 安装中 / 完成 / 失败）+ 可缩放 + DPI；`build-setup.ps1` 加 `--paths`。
 - 验收：`--dry-run` 退出码 0；100% / 125% / 最小窗口三张截图；与主面板色值一致。
 
-### P4 主面板 master-detail（#4）
+### P4 主面板 master-detail
 
 - [ ] 搜索结果与选集改分段控件常驻；右栏固定宽度；持久状态块（需 `LoadResult` 增加 `seg_failed/seg_bad/seg_degraded`）。
 - 验收：投屏→搜索→选集→加载→关闭全流程；1000×680 与最小尺寸不裁切；新增 app 层测试覆盖新字段。
 
-### P5 设置分类导航（#5）
+### P5 设置分类导航
 
-- [ ] 设置页左侧 6 分类（播放/弹幕/投屏/启动/网络/危险区）+ 右侧内容 + 底部固定保存栏。
+- [x] 设置页左侧 6 分类（播放/弹幕/投屏/启动/网络/卸载）+ 右侧内容 + 底部固定保存栏。
 - 验收：6 分类可切；现有 20+ 项全部可改可存；920×680 与最小尺寸不裁切。
 
-### P6a 键盘与反馈（#6）
+### P6a 键盘与反馈
 
 - [ ] Esc 关闭、Tab 顺序与焦点环、Enter 默认动作；常规反馈改内联 banner；三种空状态。
 - 验收：不碰鼠标走通主流程一次；banner 4 秒自动消失；不新增模态弹窗。

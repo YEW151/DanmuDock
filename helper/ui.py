@@ -28,28 +28,85 @@ from .app import (GlobalHotkey, HelperError, clean_search_title,
 from .fab_place import place_edge_tab
 from .local_media import search_keyword
 from .ui_texts import idle_texts
+# 颜色 / 字号 / 间距 / 字体族只有一处来源：helper/tokens.py
+from .tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DISABLED,
+                     FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DIALOG,
+                     FONT_DISPLAY, FONT_MONO, FONT_TITLE, FONT_UI, HOVER,
+                     MUTED, PAGE, SELECT, SPACE_L, SPACE_M, SPACE_S, SPACE_XL,
+                     SPACE_XS, SPACE_XXL, STATUS_BG, SURFACE, TEXT, TEXT_ALT)
+from .tokens import OK as OK_COLOR  # noqa: E402 - 旧名沿用，语义同 tokens.OK
 from .update import (CHANGELOG_URL, RELEASES_URL, REPO_URL, UpdateError,
                      UpdateInfo, check_latest)
 from .win_reload import foreground_pid, window_rect_for_pid
 
 logger = logging.getLogger("bili.helper.ui")
 
-# ---- 主题（参考弹弹play：浅灰底、白卡片、蓝色主按钮） ----
-PAGE = "#f6f8fb"
-CARD = "#ffffff"
-BORDER = "#e3e9ef"
-TEXT = "#1f2937"
-MUTED = "#6b7280"
-ACCENT = "#4a9fe0"
-ACCENT_DARK = "#2f8ad0"
-STATUS_BG = "#eef3f8"
-OK_COLOR = "#2e7d32"
-FONT_UI = "Microsoft YaHei UI"
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_PATH = os.path.join(ROOT_DIR, "assets", "icon.ico")
 FAB_ALPHA_OUT = 0.30      # 贴在窗口外：能看见但不抢眼
 FAB_ALPHA_IN = 0.16       # 收进窗口内（贴屏幕右沿/最大化）：几乎看不见
 FAB_ALPHA_HOVER = 0.90
+
+_DPI_READY = False
+
+
+def enable_dpi_awareness() -> None:
+    """进程级 DPI 感知：必须在创建 tk.Tk() 之前调用，失败就静默忽略。
+
+    Win11 上 125%/150% 缩放时，不加这一步 Tk 会把界面按 96 DPI 画好后
+    再被系统位图拉伸，字发虚、对话框尺寸也对不上。只影响渲染，
+    不改任何窗口逻辑。
+    """
+    global _DPI_READY
+    if _DPI_READY:
+        return
+    _DPI_READY = True
+    try:
+        import ctypes
+    except Exception:  # noqa: BLE001 - 非 Windows / 精简环境
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        return
+    except Exception:  # noqa: BLE001 - 老系统没有 shcore
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:  # noqa: BLE001 - 都失败就当没这回事
+        pass
+
+
+# 设计像素 → 物理像素的倍数。字号用 pt，Tk 会按系统 DPI 放大；
+# 而 padx/pady/wraplength/窗口尺寸都是 px，不跟着放就会“字变大、格子不变”。
+# 所有间距/尺寸都过一次 _px()，保证 100%/125%/150% 下版面比例一致。
+_DESIGN_SCALE = 1.0
+
+
+def dpi_scale(root) -> float:
+    """当前缩放倍数：96 DPI=1.0，125%=1.25，150%=1.5。"""
+    try:
+        value = float(root.tk.call("tk", "scaling")) / (96.0 / 72.0)
+    except (tk.TclError, TypeError, ValueError):
+        return 1.0
+    return max(1.0, min(value, 2.0))
+
+
+def _px(value: float) -> int:
+    """设计像素换算成物理像素（最小 1px）。"""
+    return max(1, int(round(float(value) * _DESIGN_SCALE)))
+
+
+def _apply_scale(scale: float) -> None:
+    """按缩放放大间距令牌。始终从 tokens 基准值算，重复调用不会累乘。"""
+    global _DESIGN_SCALE, SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL, SPACE_XXL
+    from . import tokens
+    _DESIGN_SCALE = scale
+    SPACE_XS = _px(tokens.SPACE_XS)
+    SPACE_S = _px(tokens.SPACE_S)
+    SPACE_M = _px(tokens.SPACE_M)
+    SPACE_L = _px(tokens.SPACE_L)
+    SPACE_XL = _px(tokens.SPACE_XL)
+    SPACE_XXL = _px(tokens.SPACE_XXL)
 
 
 def _media_label(state) -> str:
@@ -132,9 +189,11 @@ class HelperUI:
         self._restore_tried = False
         self._events: queue.Queue = queue.Queue()
 
+        enable_dpi_awareness()
         self.root = tk.Tk()
         self.root.title("DanmuDock 弹幕坞")
-        self._fit_window(self.root, 1000, 680, 900, 600, key="main")
+        self.scale = dpi_scale(self.root)
+        _apply_scale(self.scale)
         self.root.configure(bg=PAGE)
         self.root.protocol("WM_DELETE_WINDOW", self.hide)
         if os.path.isfile(ICON_PATH):
@@ -145,6 +204,10 @@ class HelperUI:
 
         self._setup_style()
         self._build_window()
+        # 布局建完再定尺寸：内容（含 9pt 说明行）比写死的 680 高时自动长高，
+        # 不再把底部卡片裁在状态栏后面。
+        self._fit_window(self.root, 1000, 680, 900, 600, key="main",
+                         content=self.root)
         self._refresh_filter_state()
         self._build_fab()
         self._menu = self._build_menu()
@@ -169,10 +232,10 @@ class HelperUI:
             parent, text=text, command=command, bd=0, relief="flat",
             bg=ACCENT if primary else CARD,
             fg="white" if primary else TEXT,
-            activebackground=ACCENT_DARK if primary else "#eef2f6",
+            activebackground=ACCENT_DARK if primary else HOVER,
             activeforeground="white" if primary else TEXT,
-            font=(FONT_UI, 9, "bold" if primary else "normal"),
-            padx=14, pady=6, cursor="hand2",
+            font=(FONT_UI, FONT_BODY, "bold" if primary else "normal"),
+            padx=SPACE_L, pady=SPACE_S, cursor="hand2",
             highlightthickness=0 if primary else 1,
             highlightbackground=BORDER, highlightcolor=BORDER)
 
@@ -219,20 +282,31 @@ class HelperUI:
     def _fit_window(self, win, width: int, height: int,
                     min_width: int = 0, min_height: int = 0,
                     key: str | None = None, content=None) -> None:
-        """自适应：有记忆尺寸就恢复；否则按内容高度和屏幕夹紧并居中。"""
+        """自适应：有记忆尺寸就恢复；否则按内容高度和屏幕夹紧并居中。
+
+        传进来的 width/height/min_* 都是设计像素，按当前 DPI 缩放后再用；
+        content 的实际需求尺寸永远优先——宁可窗口大一点，也不裁内容。
+        """
         sw = max(640, win.winfo_screenwidth())
         sh = max(480, win.winfo_screenheight())
-        max_w = sw - 80
-        max_h = sh - 120
+        max_w = max(320, sw - _px(80))
+        max_h = max(240, sh - _px(120))
+        req_w = req_h = 0
         if content is not None:
             try:
                 win.update_idletasks()
-                width = max(width, content.winfo_reqwidth())
-                height = content.winfo_reqheight() + 12
+                req_w = content.winfo_reqwidth()
+                req_h = content.winfo_reqheight() + _px(12)
             except tk.TclError:
-                pass
-        w = max(min_width or 0, min(int(width), max_w))
-        h = max(min_height or 0, min(int(height), max_h))
+                req_w = req_h = 0
+        base_w = _px(width) if width else req_w
+        base_h = _px(height) if height else req_h
+        base_w = max(base_w, req_w)
+        base_h = max(base_h, req_h)
+        min_w = min(_px(min_width), max_w) if min_width else 0
+        min_h = min(_px(min_height), max_h) if min_height else 0
+        w = max(min_w, min(int(base_w), max_w))
+        h = max(min_h, min(int(base_h), max_h))
         x = max(0, (sw - w) // 2)
         y = max(0, (sh - h) // 2 - 20)
         saved = self._ui_state().get(key) if key else None
@@ -240,20 +314,23 @@ class HelperUI:
             m = re.fullmatch(r"(\d+)x(\d+)([+-]\d+)([+-]\d+)", saved)
             if m:
                 sw2, sh2, sx, sy = (int(g) for g in m.groups())
-                w = max(min_width or 0, min(sw2, max_w))
-                h = max(min_height or 0, min(sh2, max_h))
+                w = max(min_w, min(sw2, max_w))
+                h = max(min_h, min(sh2, max_h))
                 x = max(0, min(sx, sw - w))
                 y = max(0, min(sy, sh - h))
+                # 旧尺寸可能是在 100% 下存的；换到高 DPI 后按内容重新撑开
+                w = max(w, min(req_w, max_w))
+                h = max(h, min(req_h, max_h))
         win.geometry("%dx%d+%d+%d" % (w, h, x, y))
-        if min_width or min_height:
-            win.minsize(min_width or 200, min_height or 160)
+        if min_w or min_h:
+            win.minsize(min_w or 200, min_h or 160)
         if key:
             self._remember_geometry(win, key)
 
     def _card(self, parent):
         card = tk.Frame(parent, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
-        card.pack(fill="x", pady=(0, 10))
+        card.pack(fill="x", pady=(0, SPACE_M))
         return card
 
     def _setup_style(self) -> None:
@@ -264,13 +341,13 @@ class HelperUI:
         except tk.TclError:
             pass
         style.configure("Results.Treeview", background=CARD, fieldbackground=CARD,
-                        foreground=TEXT, rowheight=30, borderwidth=0,
-                        font=(FONT_UI, 10))
-        style.configure("Results.Treeview.Heading", background="#eef3f8",
+                        foreground=TEXT, rowheight=_px(30), borderwidth=0,
+                        font=(FONT_UI, FONT_BODY))
+        style.configure("Results.Treeview.Heading", background=STATUS_BG,
                         foreground=MUTED, relief="flat",
-                        font=(FONT_UI, 9))
+                        font=(FONT_UI, FONT_CAPTION))
         style.map("Results.Treeview",
-                  background=[("selected", "#d6e9fb")],
+                  background=[("selected", SELECT)],
                   foreground=[("selected", TEXT)])
         style.layout("Results.Treeview", [("Results.Treeview.treearea", {"sticky": "nswe"})])
 
@@ -281,28 +358,28 @@ class HelperUI:
         header = tk.Frame(self.root, bg=CARD)
         header.pack(fill="x")
         logo = tk.Label(header, text="弹", bg=ACCENT, fg="white",
-                        font=(FONT_UI, 14, "bold"), width=2, height=1)
-        logo.pack(side="left", padx=(20, 12), pady=12)
+                        font=(FONT_UI, FONT_DISPLAY, "bold"), width=2, height=1)
+        logo.pack(side="left", padx=(SPACE_XL, SPACE_M), pady=SPACE_M)
         title_box = tk.Frame(header, bg=CARD)
         title_box.pack(side="left")
         tk.Label(title_box, text="弹幕助手", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 14, "bold")).pack(anchor="w")
+                 font=(FONT_UI, FONT_DISPLAY, "bold")).pack(anchor="w")
         tk.Label(title_box, text="DanmuDock 弹幕坞", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w")
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w")
         self.conn_var = tk.StringVar(value="未连接")
         self.conn_label = tk.Label(header, textvariable=self.conn_var, bg=CARD,
-                                   fg=MUTED, font=(FONT_UI, 10))
-        self.conn_label.pack(side="right", padx=(0, 20))
+                                   fg=MUTED, font=(FONT_UI, FONT_BODY))
+        self.conn_label.pack(side="right", padx=(0, SPACE_XL))
         self.settings_link = tk.Label(header, text="设置", bg=CARD, fg=MUTED,
-                                      font=(FONT_UI, 10), cursor="hand2",
-                                      padx=10)
-        self.settings_link.pack(side="right", padx=(0, 10))
+                                      font=(FONT_UI, FONT_BODY), cursor="hand2",
+                                      padx=SPACE_M)
+        self.settings_link.pack(side="right", padx=(0, SPACE_M))
         self.settings_link.bind("<Button-1>", lambda _e: self.open_settings())
         self.settings_link.bind("<Enter>", lambda _e: self.settings_link.configure(fg=ACCENT))
         self.settings_link.bind("<Leave>", lambda _e: self.settings_link.configure(fg=MUTED))
         self.about_link = tk.Label(header, text="关于", bg=CARD, fg=MUTED,
-                                   font=(FONT_UI, 10), cursor="hand2",
-                                   padx=10)
+                                   font=(FONT_UI, FONT_BODY), cursor="hand2",
+                                   padx=SPACE_M)
         self.about_link.pack(side="right", padx=(0, 0))
         self.about_link.bind("<Button-1>", lambda _e: self.open_about())
         self.about_link.bind("<Enter>", lambda _e: self.about_link.configure(fg=ACCENT))
@@ -313,53 +390,53 @@ class HelperUI:
         status = tk.Frame(self.root, bg=STATUS_BG)
         status.pack(side="bottom", fill="x")
         self.status_var = tk.StringVar(value="就绪")
-        tk.Label(status, textvariable=self.status_var, bg=STATUS_BG, fg="#374151",
-                 anchor="w", padx=20, pady=7,
-                 font=(FONT_UI, 9)).pack(fill="x")
+        tk.Label(status, textvariable=self.status_var, bg=STATUS_BG, fg=TEXT_ALT,
+                 anchor="w", padx=SPACE_XL, pady=SPACE_S,
+                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x")
 
         body = tk.Frame(self.root, bg=PAGE)
-        body.pack(fill="both", expand=True, padx=20, pady=16)
+        body.pack(fill="both", expand=True, padx=SPACE_XL, pady=SPACE_L)
         body.rowconfigure(0, weight=1)
         body.columnconfigure(0, weight=3, uniform="col")
         body.columnconfigure(1, weight=2, uniform="col")
 
         left = tk.Frame(body, bg=PAGE)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, SPACE_M))
         right = tk.Frame(body, bg=PAGE)
-        right.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        right.grid(row=0, column=1, sticky="nsew", padx=(SPACE_M, 0))
 
         # ---- 左：当前播放 ----
         card = self._card(left)
         tk.Label(card, text="当前播放", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w", padx=16, pady=(12, 0))
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_M, 0))
         self.target_frame = tk.Frame(card, bg=CARD)
         self.target_var = tk.StringVar(value="")
         self.target_box = ttk.Combobox(self.target_frame, textvariable=self.target_var,
                                        state="readonly", width=34,
-                                       font=(FONT_UI, 9))
+                                       font=(FONT_UI, FONT_CAPTION))
         self.target_box.pack(side="left")
         self.target_box.bind("<<ComboboxSelected>>", self._on_target_pick)
         tk.Label(self.target_frame, text="切换播放器", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 8)).pack(side="right", padx=(8, 0))
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="right", padx=(SPACE_S, 0))
         self.media_var = tk.StringVar(value="（等待投屏）")
         tk.Label(card, textvariable=self.media_var, bg=CARD, fg=TEXT, anchor="w",
-                 wraplength=520, justify="left",
-                 font=(FONT_UI, 15, "bold")).pack(fill="x", padx=16, pady=(2, 0))
+                 wraplength=_px(520), justify="left",
+                 font=(FONT_UI, FONT_DISPLAY, "bold")).pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, 0))
         self.url_var = tk.StringVar(value="")
         self.url_label = tk.Label(card, textvariable=self.url_var, bg=CARD,
                                   fg=MUTED, anchor="w", justify="left",
-                                  wraplength=520, font=(FONT_UI, 8))
-        self.url_label.pack(fill="x", padx=16, pady=(4, 0))
+                                  wraplength=_px(520), font=(FONT_UI, FONT_CAPTION))
+        self.url_label.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, 0))
         self.state_var = tk.StringVar(value="")
         tk.Label(card, textvariable=self.state_var, bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 8)).pack(anchor="w", padx=16, pady=(2, 12))
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_XS, SPACE_M))
 
         self.suggest_frame = tk.Frame(card, bg=CARD)
         self.suggest_var = tk.StringVar(value="")
         self.suggest_label = tk.Label(self.suggest_frame, textvariable=self.suggest_var,
                                       bg=CARD, fg=OK_COLOR, anchor="w",
-                                      wraplength=360, justify="left",
-                                      font=(FONT_UI, 9))
+                                      wraplength=_px(360), justify="left",
+                                      font=(FONT_UI, FONT_CAPTION))
         self.suggest_label.pack(side="left", fill="x", expand=True)
         self.suggest_btn = self._btn(self.suggest_frame, "用片名搜", self._on_search)
         self.suggest_btn.pack(side="right")
@@ -368,8 +445,8 @@ class HelperUI:
         self.match_var = tk.StringVar(value="")
         self.match_label = tk.Label(self.match_frame, textvariable=self.match_var,
                                     bg=CARD, fg=OK_COLOR, anchor="w",
-                                    wraplength=360, justify="left",
-                                    font=(FONT_UI, 9))
+                                    wraplength=_px(360), justify="left",
+                                    font=(FONT_UI, FONT_CAPTION))
         self.match_label.pack(side="left", fill="x", expand=True)
         self.match_btn = self._btn(self.match_frame, "加载上次匹配",
                                    self._on_load_match)
@@ -379,30 +456,30 @@ class HelperUI:
         card = self._card(left)
         card.pack_configure(fill="both", expand=True)
         tk.Label(card, text="搜索片名，或粘贴 B 站链接 / BV / ep / ss / 分享文本",
-                 bg=CARD, fg=MUTED, font=(FONT_UI, 9),
-                 anchor="w").pack(fill="x", padx=16, pady=(12, 6))
+                 bg=CARD, fg=MUTED, font=(FONT_UI, FONT_CAPTION),
+                 anchor="w").pack(fill="x", padx=SPACE_L, pady=(SPACE_M, SPACE_S))
         row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=16)
-        self.input = tk.Entry(row, font=(FONT_UI, 12), bd=0, relief="flat",
-                              bg="#fbfcfd", fg=TEXT, insertbackground=TEXT,
+        row.pack(fill="x", padx=SPACE_L)
+        self.input = tk.Entry(row, font=(FONT_UI, FONT_BODY), bd=0, relief="flat",
+                              bg=SURFACE, fg=TEXT, insertbackground=TEXT,
                               highlightthickness=1, highlightbackground=BORDER,
                               highlightcolor=ACCENT)
-        self.input.pack(side="left", fill="x", expand=True, ipady=8)
+        self.input.pack(side="left", fill="x", expand=True, ipady=SPACE_S)
         self.input.bind("<Return>", lambda e: self._on_search())
         self.search_btn = self._btn(row, "搜索", self._on_search, primary=True)
-        self.search_btn.configure(font=(FONT_UI, 10, "bold"), padx=22, pady=7)
-        self.search_btn.pack(side="right", padx=(8, 0))
+        self.search_btn.configure(font=(FONT_UI, FONT_TITLE, "bold"), padx=SPACE_XXL, pady=SPACE_S)
+        self.search_btn.pack(side="right", padx=(SPACE_S, 0))
         self.web_btn = self._btn(row, "网页搜索", self._on_web_search)
-        self.web_btn.configure(font=(FONT_UI, 10), padx=12, pady=7)
-        self.web_btn.pack(side="right", padx=(8, 0))
+        self.web_btn.configure(font=(FONT_UI, FONT_BODY), padx=SPACE_M, pady=SPACE_S)
+        self.web_btn.pack(side="right", padx=(SPACE_S, 0))
         self.paste_btn = self._btn(row, "粘贴", self._on_paste)
-        self.paste_btn.configure(font=(FONT_UI, 10), padx=16, pady=7)
-        self.paste_btn.pack(side="right", padx=(8, 0))
+        self.paste_btn.configure(font=(FONT_UI, FONT_BODY), padx=SPACE_L, pady=SPACE_S)
+        self.paste_btn.pack(side="right", padx=(SPACE_S, 0))
 
         self.info_var = tk.StringVar(value="")
-        tk.Label(card, textvariable=self.info_var, bg=CARD, fg="#374151",
-                 anchor="w", wraplength=520, justify="left",
-                 font=(FONT_UI, 9)).pack(fill="x", padx=16, pady=(8, 0))
+        tk.Label(card, textvariable=self.info_var, bg=CARD, fg=TEXT_ALT,
+                 anchor="w", wraplength=_px(520), justify="left",
+                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
 
         # 结果表格
         self.result_frame = tk.Frame(card, bg=CARD)
@@ -411,10 +488,10 @@ class HelperUI:
             columns=("title", "source", "info", "danmaku"),
             show="headings", style="Results.Treeview", height=8)
         for col, text, width, anchor in (
-                ("title", "标题", 330, "w"),
-                ("source", "来源", 80, "center"),
-                ("info", "集数 / 时长", 150, "w"),
-                ("danmaku", "弹幕", 80, "center")):
+                ("title", "标题", _px(330), "w"),
+                ("source", "来源", _px(80), "center"),
+                ("info", "集数 / 时长", _px(150), "w"),
+                ("danmaku", "弹幕", _px(80), "center")):
             self.result_tree.heading(col, text=text, anchor=anchor)
             self.result_tree.column(col, width=width, anchor=anchor,
                                     stretch=(col == "title"))
@@ -425,18 +502,18 @@ class HelperUI:
         rscroll.pack(side="right", fill="y")
         self.result_tree.bind("<Double-Button-1>", self._on_pick_result)
         self.result_tree.bind("<Return>", self._on_pick_result)
-        self.result_frame.pack(fill="both", expand=True, pady=(8, 0))
+        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
         self.result_frame.pack_forget()
 
         # 选集
         self.list_frame = tk.Frame(card, bg=CARD)
         tk.Label(self.list_frame, text="选集", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w", pady=(6, 2))
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", pady=(SPACE_S, SPACE_XS))
         self.episode_list = tk.Listbox(self.list_frame, height=8, bd=0,
                                        relief="flat", bg=CARD, fg=TEXT,
-                                       selectbackground="#d6e9fb",
+                                       selectbackground=SELECT,
                                        selectforeground=TEXT,
-                                       font=(FONT_UI, 10), highlightthickness=0,
+                                       font=(FONT_UI, FONT_BODY), highlightthickness=0,
                                        activestyle="none")
         escroll = ttk.Scrollbar(self.list_frame, orient="vertical",
                                 command=self.episode_list.yview)
@@ -448,88 +525,90 @@ class HelperUI:
         # ---- 右：已选弹幕 ----
         card = self._card(right)
         head = tk.Frame(card, bg=CARD)
-        head.pack(fill="x", padx=16, pady=(12, 2))
+        head.pack(fill="x", padx=SPACE_L, pady=(SPACE_M, SPACE_XS))
         tk.Label(head, text="已选弹幕", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="left")
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left")
         filter_link = tk.Label(head, text="弹幕过滤", bg=CARD, fg=MUTED,
-                               font=(FONT_UI, 9), cursor="hand2", padx=4)
+                               font=(FONT_UI, FONT_CAPTION), cursor="hand2", padx=SPACE_XS)
         filter_link.pack(side="right")
         filter_link.bind("<Button-1>", lambda _e: self.open_filters())
         filter_link.bind("<Enter>", lambda _e: filter_link.configure(fg=ACCENT))
         filter_link.bind("<Leave>", lambda _e: filter_link.configure(fg=MUTED))
         list_link = tk.Label(head, text="弹幕列表", bg=CARD, fg=MUTED,
-                             font=(FONT_UI, 9), cursor="hand2", padx=4)
-        list_link.pack(side="right", padx=(0, 4))
+                             font=(FONT_UI, FONT_CAPTION), cursor="hand2", padx=SPACE_XS)
+        list_link.pack(side="right", padx=(0, SPACE_XS))
         list_link.bind("<Button-1>", lambda _e: self.open_danmaku_list())
         list_link.bind("<Enter>", lambda _e: list_link.configure(fg=ACCENT))
         list_link.bind("<Leave>", lambda _e: list_link.configure(fg=MUTED))
         self.sel_title_var = tk.StringVar(value="未加载")
         tk.Label(card, textvariable=self.sel_title_var, bg=CARD, fg=TEXT,
-                 anchor="w", wraplength=320, justify="left",
-                 font=(FONT_UI, 12, "bold")).pack(fill="x", padx=16)
+                 anchor="w", wraplength=_px(320), justify="left",
+                 font=(FONT_UI, FONT_DIALOG, "bold")).pack(fill="x", padx=SPACE_L)
         self.sel_url_var = tk.StringVar(value="")
         tk.Label(card, textvariable=self.sel_url_var, bg=CARD, fg=MUTED,
-                 anchor="w", wraplength=320, justify="left",
-                 font=(FONT_UI, 8)).pack(fill="x", padx=16, pady=(3, 2))
+                 anchor="w", wraplength=_px(320), justify="left",
+                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, SPACE_XS))
         self.filter_state_var = tk.StringVar(value="")
         tk.Label(card, textvariable=self.filter_state_var, bg=CARD, fg=MUTED,
-                 anchor="w", wraplength=320, justify="left",
-                 font=(FONT_UI, 8)).pack(fill="x", padx=16, pady=(0, 8))
-        tk.Frame(card, bg=BORDER, height=1).pack(fill="x", padx=16)
+                 anchor="w", wraplength=_px(320), justify="left",
+                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(0, SPACE_S))
+        tk.Frame(card, bg=BORDER, height=1).pack(fill="x", padx=SPACE_L)
 
         tk.Label(card, text="弹幕偏移（延迟）", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w", padx=16, pady=(10, 2))
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_M, SPACE_XS))
         sync_row = tk.Frame(card, bg=CARD)
-        sync_row.pack(fill="x", padx=16)
+        sync_row.pack(fill="x", padx=SPACE_L)
         self.sync_var = tk.StringVar(value="+0.0s")
         self.sync_entry = tk.Entry(sync_row, textvariable=self.sync_var, width=9,
-                                   bd=0, relief="flat", bg="#fbfcfd", fg=TEXT,
+                                   bd=0, relief="flat", bg=SURFACE, fg=TEXT,
                                    insertbackground=TEXT, justify="center",
                                    highlightthickness=1,
                                    highlightbackground=BORDER,
                                    highlightcolor=ACCENT,
-                                   font=(FONT_UI, 11))
-        self.sync_entry.pack(side="left", ipady=5)
+                                   font=(FONT_UI, FONT_BODY))
+        self.sync_entry.pack(side="left", ipady=SPACE_XS)
         self.sync_entry.bind("<Return>", lambda _e: self._on_sync_entry())
         tk.Label(sync_row, text="正 = 延后", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 8)).pack(side="left", padx=(8, 0))
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(SPACE_S, 0))
 
         steps = tk.Frame(card, bg=CARD)
-        steps.pack(fill="x", padx=16, pady=(8, 0))
+        steps.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
         for label, delta in (("-5", -5), ("-1", -1), ("+1", 1), ("+5", 5)):
             btn = self._btn(steps, label, lambda d=delta: self._nudge_sync(d))
-            btn.configure(padx=10, pady=4, font=(FONT_UI, 10))
-            btn.pack(side="left", padx=(0, 6))
+            btn.configure(padx=SPACE_M, pady=SPACE_XS, font=(FONT_UI, FONT_BODY))
+            btn.pack(side="left", padx=(0, SPACE_S))
         reset = self._btn(steps, "归零", self._on_sync_reset)
-        reset.configure(padx=10, pady=4, font=(FONT_UI, 10))
+        reset.configure(padx=SPACE_M, pady=SPACE_XS, font=(FONT_UI, FONT_BODY))
         reset.pack(side="left")
 
         actions = tk.Frame(card, bg=CARD)
-        actions.pack(fill="x", padx=16, pady=(12, 12))
+        actions.pack(fill="x", padx=SPACE_L, pady=(SPACE_M, SPACE_M))
         self.load_btn = self._btn(actions, "加载", self._on_load, primary=True)
-        self.load_btn.configure(padx=18, pady=6, font=(FONT_UI, 10, "bold"))
+        self.load_btn.configure(padx=SPACE_XL, pady=SPACE_S, font=(FONT_UI, FONT_TITLE, "bold"))
         self.load_btn.pack(side="left")
         self.close_btn = self._btn(actions, "关闭弹幕", self._on_close)
-        self.close_btn.configure(padx=12, pady=6, font=(FONT_UI, 10))
-        self.close_btn.pack(side="left", padx=(8, 0))
+        self.close_btn.configure(padx=SPACE_M, pady=SPACE_S, font=(FONT_UI, FONT_BODY))
+        self.close_btn.pack(side="left", padx=(SPACE_S, 0))
         self.menu_button = tk.Menubutton(actions, text="⋯", relief="flat", bd=0,
                                          bg=CARD, fg=MUTED, cursor="hand2",
-                                         font=(FONT_UI, 13), padx=8)
+                                         font=(FONT_UI, FONT_TITLE), padx=SPACE_S)
         self.menu_button.pack(side="right")
 
         # ---- 右：使用提示 ----
         card = self._card(right)
         tk.Label(card, text="怎么用", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w", padx=16, pady=(12, 4))
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_L,
+                                                    pady=(SPACE_M, SPACE_XS))
         for line in ("1. 投屏后这里显示正在播的视频",
                      "2. 搜片名，双击结果（番剧先选集）",
                      "3. 弹幕没对上就调偏移，按视频记住"):
-            tk.Label(card, text=line, bg=CARD, fg="#374151", anchor="w",
-                     justify="left", wraplength=320,
-                     font=(FONT_UI, 9)).pack(fill="x", padx=16, pady=(0, 2))
-        tk.Frame(card, bg=CARD, height=10).pack()
+            tk.Label(card, text=line, bg=CARD, fg=TEXT_ALT, anchor="w",
+                     justify="left", wraplength=_px(320),
+                     font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L,
+                                                        pady=(0, SPACE_XS))
+        tk.Frame(card, bg=CARD, height=_px(10)).pack()
 
-        self.suggest_frame.pack(fill="x", padx=16, pady=(0, 12))
+        self.suggest_frame.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_M))
         self.suggest_frame.pack_forget()
 
     def _build_fab(self) -> None:
@@ -540,10 +619,10 @@ class HelperUI:
         self.fab.configure(bg=ACCENT, cursor="hand2")
         self.fab_label = tk.Label(self.fab, text="弹\n幕", bg=ACCENT,
                                   fg="white", justify="center",
-                                  font=("Microsoft YaHei", 8),
+                                  font=(FONT_UI, FONT_CAPTION),
                                   cursor="hand2")
         self.fab_label.pack(fill="both", expand=True)
-        self.fab.geometry("%dx%d" % (self.FAB_W, self.FAB_H))
+        self.fab.geometry("%dx%d" % (_px(self.FAB_W), _px(self.FAB_H)))
         for widget in (self.fab, self.fab_label):
             widget.bind("<ButtonPress-1>", self._fab_press)
             widget.bind("<B1-Motion>", self._fab_motion)
@@ -833,7 +912,7 @@ class HelperUI:
             self._hide_fab("not-foreground")
             return
         screen = (self.root.winfo_screenwidth(), self.root.winfo_screenheight())
-        size = (self.FAB_W, self.FAB_H)
+        size = (_px(self.FAB_W), _px(self.FAB_H))
         sw, sh = screen
         if sw > 0 and sh > 0 and (rect[2] - rect[0]) >= sw - 2 and (rect[3] - rect[1]) >= sh - 2:
             self._hide_fab("fullscreen")
@@ -983,7 +1062,7 @@ class HelperUI:
             self.match_btn.configure(text="加载上次匹配")
         self.match_var.set(label)
         if not self.match_frame.winfo_ismapped():
-            self.match_frame.pack(fill="x", padx=12, pady=(0, 9))
+            self.match_frame.pack(fill="x", padx=SPACE_M, pady=(0, SPACE_S))
 
     def _on_load_match(self) -> None:
         entry = self._match_entry
@@ -1017,7 +1096,7 @@ class HelperUI:
         self.episode_list.delete(0, tk.END)
         self.result_frame.pack_forget()
         self.list_frame.pack_forget()
-        self.result_frame.pack(fill="both", expand=True, pady=(6, 0))
+        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
         self.info_var.set("正在搜索「%s」…" % text)
         self._set_status("正在搜索…")
         self._search_pending = True
@@ -1193,7 +1272,7 @@ class HelperUI:
         self.target_box.configure(values=labels)
         if len(labels) > 1:
             if not self.target_frame.winfo_ismapped():
-                self.target_frame.pack(fill="x", padx=16, pady=(4, 0))
+                self.target_frame.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, 0))
         else:
             self.target_frame.pack_forget()
         self.target_var.set(self._targets.get(self.app.target, ""))
@@ -1295,7 +1374,7 @@ class HelperUI:
         self.suggest_var.set(text)
         if text:
             if not self.suggest_frame.winfo_ismapped():
-                self.suggest_frame.pack(fill="x", padx=12, pady=(0, 9))
+                self.suggest_frame.pack(fill="x", padx=SPACE_M, pady=(0, SPACE_S))
         else:
             self.suggest_frame.pack_forget()
 
@@ -1579,7 +1658,7 @@ class HelperUI:
                 self.episode_list.insert(tk.END, label)
             self.result_frame.pack_forget()
             if not self.list_frame.winfo_ismapped():
-                self.list_frame.pack(fill="both", expand=True, pady=(0, 6))
+                self.list_frame.pack(fill="both", expand=True, pady=(0, SPACE_S))
             self._set_load_state("加载选中的一集")
             self._set_status("共 %d 集：双击或点“加载选中的一集”" % preview.episode_count)
             number, self._auto_episode = self._auto_episode, 0
@@ -1629,7 +1708,7 @@ class HelperUI:
             first = str(0)
             self.result_tree.selection_set(first)
             self.result_tree.focus(first)
-        self.result_frame.pack(fill="both", expand=True, pady=(6, 0))
+        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
         self.list_frame.pack_forget()
         self.info_var.set("找到 %d 个结果：双击加载；番剧会先列集数" % len(self._hits))
         self._set_status("搜索完成：%d 个结果" % len(self._hits))
@@ -1644,7 +1723,7 @@ class HelperUI:
         self._preview = None
         self.list_frame.pack_forget()
         if self._hits:
-            self.result_frame.pack(fill="both", expand=True, pady=(8, 0))
+            self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
         self._set_load_state("重新加载" if result.ok else "加载")
         self.sel_title_var.set(result.title if result.ok else "未加载")
         self.sel_url_var.set(result.target or "")
@@ -1732,52 +1811,52 @@ class HelperUI:
             self._set_status("先加载一次弹幕，再看弹幕列表")
             return
         win = tk.Toplevel(self.root)
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("弹幕列表")
-        self._fit_window(win, 920, 680, 720, 440, key="preview")
         win.configure(bg=PAGE)
-        self._pop_dialog(win)
 
         tk.Label(win, text="弹幕列表", bg=PAGE, fg=TEXT,
-                 font=(FONT_UI, 16, "bold")).pack(anchor="w", padx=20, pady=(14, 0))
+                 font=(FONT_UI, FONT_DIALOG, "bold")).pack(anchor="w", padx=SPACE_XL, pady=(SPACE_L, 0))
         tk.Label(win, text="选中一行：可屏蔽这一条；也可屏蔽这个用户（本视频内他的全部弹幕）；右键可操作",
-                 bg=PAGE, fg=MUTED, font=(FONT_UI, 9)).pack(anchor="w", padx=20)
+                 bg=PAGE, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_XL)
 
         search_row = tk.Frame(win, bg=PAGE)
-        search_row.pack(fill="x", padx=20, pady=(10, 6))
+        search_row.pack(fill="x", padx=SPACE_XL, pady=(SPACE_M, SPACE_S))
         tk.Label(search_row, text="搜索", bg=PAGE, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="left")
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left")
         search_var = tk.StringVar()
         tk.Entry(search_row, textvariable=search_var, bd=0, relief="flat",
-                 bg="#ffffff", fg=TEXT, insertbackground=TEXT,
+                 bg=CARD, fg=TEXT, insertbackground=TEXT,
                  highlightthickness=1, highlightbackground=BORDER,
-                 highlightcolor=ACCENT, font=(FONT_UI, 10)).pack(
-            side="left", fill="x", expand=True, padx=(6, 12), ipady=4)
+                 highlightcolor=ACCENT, font=(FONT_UI, FONT_BODY)).pack(
+            side="left", fill="x", expand=True, padx=(SPACE_S, SPACE_M), ipady=SPACE_XS)
         count_var = tk.StringVar()
         tk.Label(search_row, textvariable=count_var, bg=PAGE, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="right")
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="right")
 
         # 底部按钮先占位，表格再长也不会把按钮裁掉。
         footer = tk.Frame(win, bg=PAGE)
-        footer.pack(side="bottom", fill="x", padx=20, pady=(8, 12))
+        footer.pack(side="bottom", fill="x", padx=SPACE_XL, pady=(SPACE_S, SPACE_M))
         msg_var = tk.StringVar(value="")
         tk.Label(footer, textvariable=msg_var, bg=PAGE, fg=OK_COLOR,
-                 anchor="w", font=(FONT_UI, 9)).pack(fill="x", pady=(0, 6))
+                 anchor="w", font=(FONT_UI, FONT_CAPTION)).pack(fill="x", pady=(0, SPACE_S))
         bar = tk.Frame(footer, bg=PAGE)
         bar.pack(fill="x")
 
         table = tk.Frame(win, bg=CARD, highlightthickness=1,
                          highlightbackground=BORDER)
-        table.pack(fill="both", expand=True, padx=20)
+        table.pack(fill="both", expand=True, padx=SPACE_XL)
         tree = ttk.Treeview(table, columns=("time", "text", "user", "state"),
                             show="headings", style="Results.Treeview", height=14)
         tree.heading("time", text="时间", anchor="w")
         tree.heading("text", text="弹幕内容", anchor="w")
         tree.heading("user", text="用户", anchor="w")
         tree.heading("state", text="状态", anchor="w")
-        tree.column("time", width=64, stretch=False, anchor="w")
-        tree.column("text", width=560, anchor="w")
-        tree.column("user", width=100, stretch=False, anchor="w")
-        tree.column("state", width=110, stretch=False, anchor="w")
+        tree.column("time", width=_px(64), stretch=False, anchor="w")
+        tree.column("text", width=_px(560), anchor="w")
+        tree.column("user", width=_px(100), stretch=False, anchor="w")
+        tree.column("state", width=_px(110), stretch=False, anchor="w")
         tree.tag_configure("blocked", foreground=MUTED)
         tscroll = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=tscroll.set)
@@ -1891,8 +1970,8 @@ class HelperUI:
             msg_var.set("已复制这条弹幕")
 
         self._btn(bar, "屏蔽这条", block_one).pack(side="left")
-        self._btn(bar, "屏蔽这个用户", block_user).pack(side="left", padx=(8, 0))
-        self._btn(bar, "解除屏蔽", unblock).pack(side="left", padx=(8, 0))
+        self._btn(bar, "屏蔽这个用户", block_user).pack(side="left", padx=(SPACE_S, 0))
+        self._btn(bar, "解除屏蔽", unblock).pack(side="left", padx=(SPACE_S, 0))
         self._btn(bar, "关闭", win.destroy).pack(side="right")
 
         menu = tk.Menu(win, tearoff=0)
@@ -1918,27 +1997,31 @@ class HelperUI:
         search_var.trace_add("write", lambda *_a: refresh())
         refresh()
 
+        # 控件齐了、尺寸定了，再显示（_pop_dialog 内部 deiconify）
+        self._fit_window(win, 920, 680, 720, 440, key="preview")
+        self._pop_dialog(win)
+
     # ---- 设置 ----------------------------------------------------------
     def open_filters(self) -> None:
         """按弹弹play 的分组方式做：类型 / 高级 / 自定义规则表。"""
         cfg = self.app.config
         win = tk.Toplevel(self.root)
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("弹幕过滤")
-        self._fit_window(win, 760, 860, 680, 520, key="filters")
         win.configure(bg=PAGE)
-        self._pop_dialog(win)
         tk.Label(win, text="弹幕过滤", bg=PAGE, fg=TEXT,
-                 font=(FONT_UI, 16, "bold")).pack(anchor="w", padx=22, pady=(16, 0))
+                 font=(FONT_UI, FONT_DIALOG, "bold")).pack(anchor="w", padx=SPACE_XXL, pady=(SPACE_L, 0))
         tk.Label(win, text="保存后用缓存重算并重投字幕，不需要重新下载弹幕",
-                 bg=PAGE, fg=MUTED, font=(FONT_UI, 9)).pack(anchor="w", padx=22)
+                 bg=PAGE, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_XXL)
 
         # 底部按钮区先占位：内容再长也不会把“保存并应用”裁掉。
         footer = tk.Frame(win, bg=PAGE)
-        footer.pack(side="bottom", fill="x", padx=20, pady=(6, 14))
+        footer.pack(side="bottom", fill="x", padx=SPACE_XL, pady=(SPACE_S, SPACE_L))
         apply_var = tk.StringVar(value="")
         tk.Label(footer, textvariable=apply_var, bg=PAGE, fg=OK_COLOR,
-                 anchor="w", justify="left", wraplength=700,
-                 font=(FONT_UI, 9)).pack(fill="x", pady=(0, 6))
+                 anchor="w", justify="left", wraplength=_px(700),
+                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x", pady=(0, SPACE_S))
 
         # 中间可滚动，避免高 DPI / 小屏把下半截吃掉。
         host = tk.Frame(win, bg=PAGE)
@@ -1963,22 +2046,22 @@ class HelperUI:
         def section(title, hint=""):
             card = tk.Frame(inner, bg=CARD, highlightthickness=1,
                             highlightbackground=BORDER)
-            card.pack(fill="x", padx=20, pady=(14, 0))
+            card.pack(fill="x", padx=SPACE_XL, pady=(SPACE_L, 0))
             tk.Label(card, text=title, bg=CARD, fg=TEXT, anchor="w",
-                     font=(FONT_UI, 11, "bold")).pack(fill="x", padx=16, pady=(12, 0))
+                     font=(FONT_UI, FONT_TITLE, "bold")).pack(fill="x", padx=SPACE_L, pady=(SPACE_M, 0))
             if hint:
                 tk.Label(card, text=hint, bg=CARD, fg=MUTED, anchor="w",
-                         wraplength=640, justify="left",
-                         font=(FONT_UI, 8)).pack(fill="x", padx=16, pady=(2, 0))
+                         wraplength=_px(640), justify="left",
+                         font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, 0))
             body = tk.Frame(card, bg=CARD)
-            body.pack(fill="x", padx=16, pady=(6, 12))
+            body.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, SPACE_M))
             return card, body
 
         def check(parent, text, value):
             var = tk.BooleanVar(value=bool(value))
             tk.Checkbutton(parent, text=text, variable=var, bg=CARD,
                            activebackground=CARD, fg=TEXT, anchor="w",
-                           font=(FONT_UI, 10)).pack(side="left", padx=(0, 18))
+                           font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(0, SPACE_XL))
             return var
 
         # 按弹幕类型过滤
@@ -1996,55 +2079,55 @@ class HelperUI:
                              ("精简 40 条", "40"), ("极简 20 条", "20")):
             tk.Radiobutton(dens, text=label, value=value, variable=density_var,
                            bg=CARD, activebackground=CARD, fg=TEXT, anchor="w",
-                           font=(FONT_UI, 10),
-                           selectcolor=CARD).pack(side="left", padx=(0, 16))
+                           font=(FONT_UI, FONT_BODY),
+                           selectcolor=CARD).pack(side="left", padx=(0, SPACE_L))
 
         # 高级过滤
         _, adv = section("高级过滤", "按内容和重复度过滤，可能误伤正常弹幕，酌情开启")
         emoji_var = check(adv, "屏蔽包含 emoji 的弹幕", cfg.filter_block_emoji)
         tk.Label(adv, text="屏蔽", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 10)).pack(side="left", padx=(0, 4))
+                 font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(0, SPACE_XS))
         dedupe_var = tk.StringVar(
             value=str(cfg.filter_dedupe_window) if cfg.filter_dedupe_window else "")
         tk.Entry(adv, textvariable=dedupe_var, width=6, bd=0, relief="flat",
-                 bg="#fbfcfd", fg=TEXT, justify="center", highlightthickness=1,
-                 highlightbackground=BORDER, font=(FONT_UI, 10)).pack(side="left",
-                                                                     ipady=3)
+                 bg=SURFACE, fg=TEXT, justify="center", highlightthickness=1,
+                 highlightbackground=BORDER, font=(FONT_UI, FONT_BODY)).pack(side="left",
+                                                                     ipady=SPACE_XS)
         tk.Label(adv, text="秒内重复的相同弹幕（0/空=关闭）", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 10)).pack(side="left", padx=(4, 0))
+                 font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(SPACE_XS, 0))
 
         nums = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
-        nums.pack(fill="x", padx=20, pady=(14, 0))
-        tk.Label(nums, text="字数", bg=CARD, fg=TEXT, font=(FONT_UI, 11, "bold")).pack(
-            side="left", padx=16, pady=12)
+        nums.pack(fill="x", padx=SPACE_XL, pady=(SPACE_L, 0))
+        tk.Label(nums, text="字数", bg=CARD, fg=TEXT, font=(FONT_UI, FONT_TITLE, "bold")).pack(
+            side="left", padx=SPACE_L, pady=SPACE_M)
         tk.Label(nums, text="最短", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="left", padx=(0, 4))
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(0, SPACE_XS))
         min_var = tk.StringVar(value=str(cfg.filter_min_len or ""))
         tk.Entry(nums, textvariable=min_var, width=6, bd=0, relief="flat",
-                 bg="#fbfcfd", fg=TEXT, justify="center", highlightthickness=1,
-                 highlightbackground=BORDER, font=(FONT_UI, 10)).pack(side="left",
-                                                                     ipady=3)
+                 bg=SURFACE, fg=TEXT, justify="center", highlightthickness=1,
+                 highlightbackground=BORDER, font=(FONT_UI, FONT_BODY)).pack(side="left",
+                                                                     ipady=SPACE_XS)
         tk.Label(nums, text="最长", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="left", padx=(12, 4))
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(SPACE_M, SPACE_XS))
         max_var = tk.StringVar(value=str(cfg.filter_max_len or ""))
         tk.Entry(nums, textvariable=max_var, width=6, bd=0, relief="flat",
-                 bg="#fbfcfd", fg=TEXT, justify="center", highlightthickness=1,
-                 highlightbackground=BORDER, font=(FONT_UI, 10)).pack(side="left",
-                                                                     ipady=3)
+                 bg=SURFACE, fg=TEXT, justify="center", highlightthickness=1,
+                 highlightbackground=BORDER, font=(FONT_UI, FONT_BODY)).pack(side="left",
+                                                                     ipady=SPACE_XS)
         tk.Label(nums, text="0 / 留空 = 不限", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 8)).pack(side="left", padx=(10, 0))
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(SPACE_M, 0))
 
         # 自定义规则表
         card, _ = section("自定义过滤规则", "双击一行编辑；“过滤文本”是包含即屏蔽，“正则表达式”按正则匹配")
         table = tk.Frame(card, bg=CARD)
-        table.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        table.pack(fill="both", expand=True, padx=SPACE_L, pady=(0, SPACE_M))
         tree = ttk.Treeview(table, columns=("text", "regex"), show="headings",
                             style="Results.Treeview", height=8)
         tree.heading("text", text="过滤文本", anchor="w")
         tree.heading("regex", text="正则表达式", anchor="w")
-        tree.column("text", width=300, anchor="w")
-        tree.column("regex", width=320, anchor="w")
+        tree.column("text", width=_px(300), anchor="w")
+        tree.column("regex", width=_px(320), anchor="w")
         tscroll = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=tscroll.set)
         tree.pack(side="left", fill="both", expand=True)
@@ -2074,17 +2157,17 @@ class HelperUI:
             top.configure(bg=PAGE)
             top.transient(win)
             tk.Label(top, text="过滤文本（包含即屏蔽）", bg=PAGE, fg=TEXT,
-                     font=(FONT_UI, 10)).pack(anchor="w", padx=16, pady=(14, 2))
+                     font=(FONT_UI, FONT_BODY)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_L, SPACE_XS))
             text_var = tk.StringVar(value=rows[index][0] if index is not None else "")
-            tk.Entry(top, textvariable=text_var, font=(FONT_UI, 10)).pack(
-                fill="x", padx=16, ipady=5)
+            tk.Entry(top, textvariable=text_var, font=(FONT_UI, FONT_BODY)).pack(
+                fill="x", padx=SPACE_L, ipady=SPACE_XS)
             tk.Label(top, text="正则表达式（可留空）", bg=PAGE, fg=TEXT,
-                     font=(FONT_UI, 10)).pack(anchor="w", padx=16, pady=(10, 2))
+                     font=(FONT_UI, FONT_BODY)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_M, SPACE_XS))
             regex_var = tk.StringVar(value=rows[index][1] if index is not None else "")
-            tk.Entry(top, textvariable=regex_var, font=(FONT_UI, 10)).pack(
-                fill="x", padx=16, ipady=5)
+            tk.Entry(top, textvariable=regex_var, font=(FONT_UI, FONT_BODY)).pack(
+                fill="x", padx=SPACE_L, ipady=SPACE_XS)
             bar = tk.Frame(top, bg=PAGE)
-            bar.pack(fill="x", padx=16, pady=12)
+            bar.pack(fill="x", padx=SPACE_L, pady=SPACE_M)
 
             def commit():
                 text = text_var.get().strip()
@@ -2129,9 +2212,9 @@ class HelperUI:
         tree.bind("<Double-Button-1>", on_double)
 
         bar = tk.Frame(card, bg=CARD)
-        bar.pack(fill="x", padx=16, pady=(0, 14))
+        bar.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_L))
         self._btn(bar, "添加", add_row).pack(side="left")
-        self._btn(bar, "删除选中", del_row).pack(side="left", padx=(8, 0))
+        self._btn(bar, "删除选中", del_row).pack(side="left", padx=(SPACE_S, 0))
 
         def export_rules():
             path = filedialog.asksaveasfilename(
@@ -2171,7 +2254,7 @@ class HelperUI:
             self._set_status("已导入 %d 条规则，点“保存并应用”生效" % len(rows))
 
         self._btn(bar, "导入", import_rules).pack(side="right")
-        self._btn(bar, "导出", export_rules).pack(side="right", padx=(0, 8))
+        self._btn(bar, "导出", export_rules).pack(side="right", padx=(0, SPACE_S))
         refresh_rows()
 
         # 让滚轮在卡片/标签上也能滚；规则表自己保留滚轮行为。
@@ -2232,15 +2315,24 @@ class HelperUI:
             self._refresh_filter_state()
 
         self._btn(footer, "重置", reset_all).pack(side="left")
-        self._btn(footer, "关闭", win.destroy).pack(side="left", padx=(12, 0))
+        self._btn(footer, "关闭", win.destroy).pack(side="left", padx=(SPACE_M, 0))
         self._btn(footer, "保存并应用", save, primary=True).pack(side="right")
 
+        self._fit_window(win, 760, 860, 680, 520, key="filters")
+        self._pop_dialog(win)
+
     def open_settings(self) -> None:
+        """设置页：左侧分类导航 + 右侧单页内容 + 底部固定保存栏。
+
+        原来是 20+ 项平铺一张长卡（100% 下整页 1480px，1080p 放不下），
+        现在一屏只放一类，最长的「播放」也不到窗口高度，不用滚。
+        """
         win = tk.Toplevel(self.root)
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("设置")
         win.configure(bg=PAGE)
-        self._pop_dialog(win)
-        # 底部固定栏先占位：内容再长也不会把“保存/取消”滚出视野。
+
         bottom = tk.Frame(win, bg=PAGE)
         bottom.pack(side="bottom", fill="x")
         if os.path.isfile(ICON_PATH):
@@ -2248,181 +2340,241 @@ class HelperUI:
                 win.iconbitmap(default=ICON_PATH)
             except tk.TclError:
                 pass
-        canvas = tk.Canvas(win, bg=PAGE, highlightthickness=0)
-        scroll = ttk.Scrollbar(win, orient="vertical", command=canvas.yview)
-        inner = tk.Frame(canvas, bg=PAGE)
-        inner.bind("<Configure>",
-                   lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=scroll.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(
-            canvas.find_all()[0], width=e.width))
-        win.bind("<MouseWheel>", lambda e: canvas.yview_scroll(
-            int(-e.delta / 120), "units"))
-
-        tk.Label(inner, text="设置", bg=PAGE, fg=TEXT,
-                 font=(FONT_UI, 12, "bold")).pack(anchor="w", padx=16, pady=(14, 0))
-
-        card = tk.Frame(inner, bg=CARD, highlightthickness=1,
-                        highlightbackground=BORDER)
-        card.pack(fill="both", expand=True, padx=14, pady=10)
 
         cfg = self.app.config
-        rows = [
-            ("width", "宽度", str(cfg.width)),
-            ("height", "高度", str(cfg.height)),
-            ("font_scale", "字号倍率", str(cfg.font_scale)),
-            ("speed", "滚动速度 px/s", str(cfg.speed)),
-            ("opacity", "不透明度 0~1", str(cfg.opacity)),
-            ("bottom_reserve", "底部保留 0~0.45", str(cfg.bottom_reserve)),
-            ("line_height", "行高倍率 0.8~2", str(cfg.line_height)),
-            ("max_on_screen", "同屏上限 0=不限", str(cfg.max_on_screen)),
-            ("max_lanes", "行数上限 0=自动", str(cfg.max_lanes)),
-            ("font_name", "字体", cfg.font_name),
-            ("hotkey", "热键（重启生效）", cfg.hotkey),
-            ("http_port", "本地端口（重启生效）", str(cfg.http_port)),
-        ]
-        vars_ = {}
-        for i, (key, label, value) in enumerate(rows):
-            tk.Label(card, text=label, anchor="w", bg=CARD, fg=MUTED,
-                     font=(FONT_UI, 9)).grid(row=i, column=0, sticky="w",
-                                             padx=12, pady=4)
-            var = tk.StringVar(value=value)
-            entry = tk.Entry(card, textvariable=var, width=22, bd=0,
-                             relief="flat", bg="#fbfcfd", fg=TEXT,
-                             insertbackground=TEXT, highlightthickness=1,
-                             highlightbackground=BORDER, highlightcolor=ACCENT,
-                             font=(FONT_UI, 9))
-            entry.grid(row=i, column=1, padx=12, pady=4, ipady=3)
-            vars_[key] = var
+        header = tk.Frame(win, bg=PAGE)
+        header.pack(fill="x")
+        tk.Label(header, text="设置", bg=PAGE, fg=TEXT,
+                 font=(FONT_UI, FONT_DIALOG, "bold")).pack(
+                     anchor="w", padx=SPACE_XL, pady=(SPACE_L, SPACE_S))
 
-        row = len(rows)
+        body = tk.Frame(win, bg=PAGE)
+        body.pack(fill="both", expand=True)
+        nav = tk.Frame(body, bg=PAGE)
+        nav.pack(side="left", fill="y", padx=(SPACE_XL, SPACE_M))
+        host = tk.Frame(body, bg=PAGE)
+        host.pack(side="left", fill="both", expand=True,
+                  padx=(0, SPACE_XL), pady=(0, SPACE_S))
+
+        def card(parent, title):
+            frame = tk.Frame(parent, bg=CARD, highlightthickness=1,
+                             highlightbackground=BORDER)
+            frame.pack(fill="x", pady=(0, SPACE_M))
+            tk.Label(frame, text=title, bg=CARD, fg=TEXT, anchor="w",
+                     font=(FONT_UI, FONT_TITLE, "bold")).pack(
+                         fill="x", padx=SPACE_L, pady=(SPACE_M, SPACE_S))
+            inner = tk.Frame(frame, bg=CARD)
+            inner.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_M))
+            return inner
+
+        def field(parent, row, label, var, width=24, col=0):
+            tk.Label(parent, text=label, anchor="w", bg=CARD, fg=MUTED,
+                     font=(FONT_UI, FONT_CAPTION)).grid(
+                         row=row, column=col * 2, sticky="w", pady=SPACE_XS)
+            entry = tk.Entry(parent, textvariable=var, width=width, bd=0,
+                             relief="flat", bg=SURFACE, fg=TEXT,
+                             insertbackground=TEXT,
+                             highlightthickness=1,
+                             highlightbackground=BORDER, highlightcolor=ACCENT,
+                             font=(FONT_UI, FONT_CAPTION))
+            entry.grid(row=row, column=col * 2 + 1, sticky="w",
+                       padx=(SPACE_L, SPACE_XXL if col == 0 else 0),
+                       pady=SPACE_XS, ipady=SPACE_XS)
+            return entry
+
+        def toggle(parent, text, var):
+            box = tk.Checkbutton(parent, text=text, variable=var, bg=CARD,
+                                 activebackground=CARD, fg=TEXT, anchor="w",
+                                 selectcolor=CARD, font=(FONT_UI, FONT_CAPTION))
+            box.pack(fill="x", pady=SPACE_XS)
+            return box
+
+        def hint(parent, text):
+            label = tk.Label(parent, text=text, bg=CARD, fg=MUTED, anchor="w",
+                             justify="left", wraplength=_px(440),
+                             font=(FONT_UI, FONT_CAPTION))
+            label.pack(fill="x", pady=(0, SPACE_S))
+            return label
+
+        # 先建变量：不管当前显示哪一页，保存时都要读到全部值
+        vars_ = {
+            "width": tk.StringVar(value=str(cfg.width)),
+            "height": tk.StringVar(value=str(cfg.height)),
+            "font_scale": tk.StringVar(value=str(cfg.font_scale)),
+            "speed": tk.StringVar(value=str(cfg.speed)),
+            "opacity": tk.StringVar(value=str(cfg.opacity)),
+            "bottom_reserve": tk.StringVar(value=str(cfg.bottom_reserve)),
+            "line_height": tk.StringVar(value=str(cfg.line_height)),
+            "max_on_screen": tk.StringVar(value=str(cfg.max_on_screen)),
+            "max_lanes": tk.StringVar(value=str(cfg.max_lanes)),
+            "font_name": tk.StringVar(value=cfg.font_name),
+            "hotkey": tk.StringVar(value=cfg.hotkey),
+            "http_port": tk.StringVar(value=str(cfg.http_port)),
+            "token": tk.StringVar(value=cfg.http_token),
+            "cache_dir": tk.StringVar(value=self.app.config.runtime_dir),
+        }
         clip = tk.BooleanVar(value=cfg.clipboard)
-        tk.Checkbutton(card, text="监听剪贴板", variable=clip, bg=CARD,
-                       activebackground=CARD, fg=TEXT, anchor="w",
-                       font=(FONT_UI, 9)).grid(row=row, column=0, columnspan=2,
-                                               sticky="w", padx=10, pady=2)
-        row += 1
         auto = tk.BooleanVar(value=cfg.auto_match)
-        tk.Checkbutton(card, text="自动匹配候选（点加载才请求）",
-                       variable=auto, bg=CARD, activebackground=CARD, fg=TEXT,
-                       anchor="w", font=(FONT_UI, 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
-        row += 1
         auto_search = tk.BooleanVar(value=cfg.auto_search)
-        tk.Checkbutton(card, text="自动搜索（只搜不加载，关掉就纯手动）",
-                       variable=auto_search, bg=CARD, activebackground=CARD, fg=TEXT,
-                       anchor="w", font=(FONT_UI, 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
-        row += 1
         cast_start = tk.BooleanVar(value=cfg.cast_autostart)
-        tk.Checkbutton(card, text="投屏时自动启动助手（关掉后投屏不拉起弹幕坞）",
-                       variable=cast_start, bg=CARD, activebackground=CARD,
-                       fg=TEXT, anchor="w", font=(FONT_UI, 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
-        row += 1
         cast_pop = tk.BooleanVar(value=cfg.cast_popup)
-        tk.Checkbutton(card, text="投屏时自动弹出面板（关掉只留小标签，仍会后台搜索）",
-                       variable=cast_pop, bg=CARD, activebackground=CARD,
-                       fg=TEXT, anchor="w", font=(FONT_UI, 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
-        row += 1
         http_on = tk.BooleanVar(value=cfg.http_enabled)
-        tk.Checkbutton(card, text="启用本地 HTTP（油猴接口）", variable=http_on,
-                       bg=CARD, activebackground=CARD, fg=TEXT, anchor="w",
-                       font=(FONT_UI, 9)).grid(row=row, column=0, columnspan=2,
-                                               sticky="w", padx=10, pady=2)
-        row += 1
         drop = tk.BooleanVar(value=cfg.reload_mode == "drop")
-        tk.Checkbutton(card, text="加载后让 PotPlayer 重读字幕（WM_DROPFILES）",
-                       variable=drop, bg=CARD, activebackground=CARD, fg=TEXT,
-                       anchor="w", font=(FONT_UI, 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
-        row += 1
-        tk.Label(card, text="token（油猴脚本里填这个）", anchor="w", bg=CARD,
-                 fg=MUTED, font=(FONT_UI, 9)).grid(row=row, column=0,
-                                                   sticky="w", padx=12, pady=4)
-        token_var = tk.StringVar(value=cfg.http_token)
-        tk.Entry(card, textvariable=token_var, width=34, state="readonly",
-                 bd=0, relief="flat", readonlybackground="#f1f4f8",
-                 fg=TEXT, font=("Consolas", 9)).grid(
-            row=row, column=1, padx=12, pady=4, ipady=3)
-        row += 1
-        tk.Frame(card, bg=BORDER, height=1).grid(
-            row=row, column=0, columnspan=2, sticky="ew", padx=12, pady=6)
-        row += 1
-        entries = self.app.cache_entries()
-        cache_size = sum(e["size"] for e in entries)
-        tk.Label(card, text="缓存占用：%s（%d 个文件）" % (
-                     _human_size(cache_size), len(entries)),
-                 anchor="w", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 9)).grid(row=row, column=0, columnspan=2,
-                                        sticky="w", padx=12)
-        row += 1
-        path_row = tk.Frame(card, bg=CARD)
-        path_row.grid(row=row, column=0, columnspan=2, sticky="ew",
-                      padx=10, pady=2)
-        cache_var = tk.StringVar(value=self.app.config.runtime_dir)
-        tk.Entry(path_row, textvariable=cache_var, state="readonly",
-                 readonlybackground="#f1f4f8", fg=TEXT, font=(FONT_UI, 8),
-                 width=34).pack(side="left", fill="x", expand=True)
+        autostart_var = tk.BooleanVar(value=bool(cfg.autostart))
+        purge_var = tk.BooleanVar(value=False)
+
+        panes = {}
+
+        # ---- 播放 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["播放"] = page
+        inner = card(page, "字幕渲染参数")
+        for i, (key, label) in enumerate((
+                ("width", "宽度"), ("height", "高度"),
+                ("bottom_reserve", "底部保留 0~0.45"),
+                ("line_height", "行高倍率 0.8~2"),
+                ("max_on_screen", "同屏上限 0=不限"),
+                ("max_lanes", "行数上限 0=自动"),
+                ("font_name", "字体"),
+                ("font_scale", "字号倍率"),
+                ("speed", "滚动速度 px/s"),
+                ("opacity", "不透明度 0~1"))):
+            field(inner, i // 2, label, vars_[key], col=i % 2)
+
+        # ---- 弹幕 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["弹幕"] = page
+        inner = card(page, "自动匹配与读取")
+        toggle(inner, "监听剪贴板（复制 B 站链接就自动识别）", clip)
+        toggle(inner, "自动匹配候选（点加载才请求）", auto)
+        toggle(inner, "自动搜索（只搜不加载，关掉就纯手动）", auto_search)
+        toggle(inner, "加载后让 PotPlayer 重读字幕（WM_DROPFILES）", drop)
+        self._btn(inner, "打开弹幕过滤…", self.open_filters).pack(
+            anchor="w", pady=(SPACE_S, 0))
+
+        # ---- 投屏 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["投屏"] = page
+        inner = card(page, "投屏行为")
+        toggle(inner, "投屏时自动启动助手（关掉后投屏不拉起弹幕坞）", cast_start)
+        toggle(inner, "投屏时自动弹出面板（关掉只留小标签，仍会后台搜索）", cast_pop)
+        hint(inner, "这两项也可以从托盘右键快速切换。")
+
+        # ---- 启动 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["启动"] = page
+        inner = card(page, "开机与热键")
+        boot_cb = toggle(inner, "随 Windows 启动（登录后在托盘运行）", autostart_var)
+        if autostart_supported():
+            hint(inner, "写 HKCU Run，不需要管理员；卸载时自动删除。")
+        else:
+            boot_cb.configure(state="disabled")
+            hint(inner, "仅安装版可用（开发运行不写注册表）")
+        hot_row = tk.Frame(inner, bg=CARD)
+        hot_row.pack(fill="x", pady=SPACE_XS)
+        tk.Label(hot_row, text="全局热键（重启生效）", bg=CARD, fg=MUTED,
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left")
+        tk.Entry(hot_row, textvariable=vars_["hotkey"], width=18, bd=0,
+                 relief="flat", bg=SURFACE, fg=TEXT, insertbackground=TEXT,
+                 highlightthickness=1, highlightbackground=BORDER,
+                 highlightcolor=ACCENT,
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left",
+                                                    padx=(SPACE_L, 0),
+                                                    ipady=SPACE_XS)
+
+        # ---- 网络 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["网络"] = page
+        inner = card(page, "本地接口与缓存")
+        tk.Checkbutton(inner, text="启用本地 HTTP（油猴接口）", variable=http_on,
+                       bg=CARD, activebackground=CARD, fg=TEXT, anchor="w",
+                       selectcolor=CARD,
+                       font=(FONT_UI, FONT_CAPTION)).grid(
+                           row=0, column=0, columnspan=2, sticky="w",
+                           pady=SPACE_XS)
+        field(inner, 1, "本地端口（重启生效）", vars_["http_port"])
+        token_entry = field(inner, 2, "token（油猴脚本里填这个）", vars_["token"])
+        token_entry.configure(state="readonly", readonlybackground=STATUS_BG,
+                              font=(FONT_CODE, FONT_MONO), width=34)
+        tk.Label(inner, text="缓存目录", anchor="w", bg=CARD, fg=MUTED,
+                 font=(FONT_UI, FONT_CAPTION)).grid(
+                     row=3, column=0, sticky="w", pady=SPACE_XS)
+        path_row = tk.Frame(inner, bg=CARD)
+        path_row.grid(row=3, column=1, sticky="ew", padx=(SPACE_L, 0),
+                      pady=SPACE_XS)
+        tk.Entry(path_row, textvariable=vars_["cache_dir"], state="readonly",
+                 readonlybackground=STATUS_BG, fg=TEXT,
+                 font=(FONT_UI, FONT_CAPTION), width=30).pack(
+                     side="left", fill="x", expand=True)
 
         def choose_cache():
             chosen = filedialog.askdirectory(
-                parent=win, initialdir=cache_var.get(),
+                parent=win, initialdir=vars_["cache_dir"].get(),
                 title="选择缓存目录")
             if chosen:
-                cache_var.set(os.path.abspath(chosen))
+                vars_["cache_dir"].set(os.path.abspath(chosen))
 
-        self._btn(path_row, "更改…", choose_cache).pack(side="left", padx=4)
-        row += 1
-        cache_bar = tk.Frame(card, bg=CARD)
-        cache_bar.grid(row=row, column=0, columnspan=2, sticky="w",
-                       padx=10, pady=4)
+        self._btn(path_row, "更改…", choose_cache).pack(side="left",
+                                                        padx=SPACE_XS)
+        entries = self.app.cache_entries()
+        cache_size = sum(e["size"] for e in entries)
+        tk.Label(inner, text="当前占用：%s（%d 个文件）" % (
+                     _human_size(cache_size), len(entries)),
+                 anchor="w", bg=CARD, fg=TEXT,
+                 font=(FONT_UI, FONT_CAPTION)).grid(
+                     row=4, column=1, sticky="w", padx=(SPACE_L, 0),
+                     pady=(0, SPACE_S))
+        cache_bar = tk.Frame(inner, bg=CARD)
+        cache_bar.grid(row=5, column=0, columnspan=2, sticky="w", pady=SPACE_XS)
         self._btn(cache_bar, "清理缓存…",
                   self.open_cache_cleaner).pack(side="left")
         self._btn(cache_bar, "打开缓存目录",
-                  self._open_cache_dir).pack(side="left", padx=6)
+                  self._open_cache_dir).pack(side="left", padx=SPACE_S)
         self._btn(cache_bar, "查看日志…",
                   self.open_log_viewer).pack(side="left")
-        row += 1
 
-        boot = tk.Frame(inner, bg=CARD, highlightthickness=1,
-                        highlightbackground=BORDER)
-        boot.pack(fill="x", padx=14, pady=(0, 10))
-        tk.Label(boot, text="启动", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 10, "bold")).pack(anchor="w", padx=12, pady=(10, 0))
-        autostart_var = tk.BooleanVar(value=bool(cfg.autostart))
-        boot_cb = tk.Checkbutton(
-            boot, text="随 Windows 启动（登录后在托盘运行）",
-            variable=autostart_var, bg=CARD, fg=TEXT, activebackground=CARD,
-            selectcolor=CARD, font=(FONT_UI, 9))
-        boot_cb.pack(anchor="w", padx=10, pady=(4, 2))
-        if autostart_supported():
-            tk.Label(boot, text="写 HKCU Run，不需要管理员；卸载时自动删除。",
-                     bg=CARD, fg=MUTED, font=(FONT_UI, 8)).pack(
-                         anchor="w", padx=12, pady=(0, 8))
-        else:
-            boot_cb.configure(state="disabled")
-            tk.Label(boot, text="仅安装版可用（开发运行不写注册表）",
-                     bg=CARD, fg=MUTED, font=(FONT_UI, 8)).pack(
-                         anchor="w", padx=12, pady=(0, 8))
+        # ---- 卸载 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["卸载"] = page
+        inner = card(page, "卸载")
+        hint(inner, "退出助手，删除助手/渲染器/快捷方式，并把 Macast 渲染器恢复为安装前的值。")
+        toggle(inner, "同时删除配置、缓存和日志", purge_var)
+        self._btn(inner, "卸载 DanmuDock…",
+                  lambda: self._confirm_uninstall(purge_var.get())).pack(
+                      anchor="w", pady=(SPACE_S, 0))
+
+        nav_buttons = {}
+        order = ("播放", "弹幕", "投屏", "启动", "网络", "卸载")
+
+        def show(name):
+            for frame in panes.values():
+                frame.pack_forget()
+            panes[name].pack(fill="both", expand=True)
+            for key, button in nav_buttons.items():
+                active = key == name
+                button.configure(bg=STATUS_BG if active else PAGE,
+                                 fg=ACCENT if active else TEXT_ALT)
+
+        for name in order:
+            button = tk.Button(nav, text=name, anchor="w", relief="flat",
+                               bd=0, bg=PAGE, fg=TEXT_ALT,
+                               activebackground=STATUS_BG, activeforeground=TEXT,
+                               cursor="hand2", font=(FONT_UI, FONT_BODY),
+                               padx=SPACE_M, pady=SPACE_S,
+                               command=lambda n=name: show(n))
+            button.pack(fill="x", pady=(0, SPACE_XS))
+            nav_buttons[name] = button
+        show("播放")
 
         def save():
             values = {}
             try:
-                values["width"] = int(vars_["width"].get())
-                values["height"] = int(vars_["height"].get())
-                values["font_scale"] = float(vars_["font_scale"].get())
-                values["speed"] = float(vars_["speed"].get())
-                values["opacity"] = float(vars_["opacity"].get())
-                values["http_port"] = int(vars_["http_port"].get())
-                values["bottom_reserve"] = float(vars_["bottom_reserve"].get())
-                values["line_height"] = float(vars_["line_height"].get())
-                values["max_on_screen"] = int(vars_["max_on_screen"].get())
-                values["max_lanes"] = int(vars_["max_lanes"].get())
+                for key in ("width", "height", "http_port", "max_on_screen",
+                            "max_lanes"):
+                    values[key] = int(vars_[key].get())
+                for key in ("font_scale", "speed", "opacity",
+                            "bottom_reserve", "line_height"):
+                    values[key] = float(vars_[key].get())
             except ValueError:
                 messagebox.showerror("设置无效", "数字项请填数字", parent=win)
                 return
@@ -2439,7 +2591,7 @@ class HelperUI:
             values["cast_autostart"] = bool(cast_start.get())
             values["cast_popup"] = bool(cast_pop.get())
             values["autostart"] = bool(autostart_var.get())
-            values["cache_dir"] = cache_var.get().strip()
+            values["cache_dir"] = vars_["cache_dir"].get().strip()
             values["http_enabled"] = bool(http_on.get())
             values["reload_mode"] = "drop" if drop.get() else "off"
             try:
@@ -2453,32 +2605,16 @@ class HelperUI:
                                 parent=self._msg_parent())
 
         tk.Label(bottom, text="改完点保存；热键/端口需要重启助手",
-                 bg=PAGE, fg=MUTED, font=(FONT_UI, 9)).pack(
-            side="left", padx=16, pady=(4, 10))
+                 bg=PAGE, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(
+            side="left", padx=SPACE_L, pady=(SPACE_XS, SPACE_M))
         self._btn(bottom, "取消", win.destroy).pack(
-            side="right", padx=(0, 16), pady=(4, 10))
+            side="right", padx=(0, SPACE_L), pady=(SPACE_XS, SPACE_M))
         self._btn(bottom, "保存", save, primary=True).pack(
-            side="right", padx=(0, 8), pady=(4, 10))
+            side="right", padx=(0, SPACE_S), pady=(SPACE_XS, SPACE_M))
 
-        danger = tk.Frame(inner, bg=CARD, highlightthickness=1,
-                          highlightbackground=BORDER)
-        danger.pack(fill="x", padx=14, pady=(0, 12))
-        tk.Label(danger, text="卸载", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 10, "bold")).pack(anchor="w", padx=12, pady=(10, 0))
-        tk.Label(danger, text="退出助手，删除助手/渲染器/快捷方式，并把 Macast 渲染器恢复为安装前的值。",
-                 bg=CARD, fg=MUTED, font=(FONT_UI, 9), wraplength=440,
-                 justify="left").pack(anchor="w", padx=12)
-        purge_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(danger, text="同时删除配置、缓存和日志", variable=purge_var,
-                       bg=CARD, fg=TEXT, activebackground=CARD,
-                       selectcolor=CARD, font=(FONT_UI, 9)).pack(
-                           anchor="w", padx=10, pady=(6, 2))
-        self._btn(danger, "卸载 DanmuDock…",
-                  lambda: self._confirm_uninstall(purge_var.get())).pack(
-                      anchor="w", padx=12, pady=(0, 10))
-
-        self._fit_window(win, 500, 0, 420, 380, key="settings",
-                         content=inner)
+        self._fit_window(win, 920, 0, 720, 480, key="settings-v2",
+                         content=win)
+        self._pop_dialog(win)
 
     def _confirm_uninstall(self, purge: bool) -> None:
         """设置/托盘里的卸载入口：确认后交给独立进程，本进程退出。"""
@@ -2523,9 +2659,10 @@ class HelperUI:
     def open_log_viewer(self) -> None:
         """日志页：助手日志 / 插件日志 / Macast 日志，各标签页可刷新、打开文件。"""
         win = tk.Toplevel(self.root)
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("日志")
         win.configure(bg=PAGE)
-        self._pop_dialog(win)
         macast_dir = os.path.dirname(self.app.store.path)
         sources = [
             ("助手日志", self.app.config.log_path),
@@ -2533,12 +2670,12 @@ class HelperUI:
             ("Macast 日志", os.path.join(macast_dir, "macast.log")),
         ]
         nb = ttk.Notebook(win)
-        nb.pack(fill="both", expand=True, padx=10, pady=(8, 0))
+        nb.pack(fill="both", expand=True, padx=SPACE_M, pady=(SPACE_S, 0))
         for title, path in sources:
-            tab = tk.Frame(nb, bg="#ffffff")
+            tab = tk.Frame(nb, bg=CARD)
             nb.add(tab, text=title)
-            text = tk.Text(tab, wrap="none", bg="#ffffff", fg=TEXT, bd=0,
-                           font=("Consolas", 9))
+            text = tk.Text(tab, wrap="none", bg=CARD, fg=TEXT, bd=0,
+                           font=(FONT_CODE, FONT_MONO))
             ys = ttk.Scrollbar(tab, orient="vertical", command=text.yview)
             xs = ttk.Scrollbar(tab, orient="horizontal", command=text.xview)
             text.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
@@ -2562,16 +2699,17 @@ class HelperUI:
                 widget.configure(state="disabled")
 
             load()
-            bar = tk.Frame(tab, bg="#ffffff")
-            bar.grid(row=2, column=0, columnspan=2, sticky="ew", pady=4)
+            bar = tk.Frame(tab, bg=CARD)
+            bar.grid(row=2, column=0, columnspan=2, sticky="ew", pady=SPACE_XS)
             self._btn(bar, "刷新", load).pack(side="left")
             self._btn(bar, "打开文件",
-                      lambda p=path: self._open_path(p)).pack(side="left", padx=6)
+                      lambda p=path: self._open_path(p)).pack(side="left", padx=SPACE_S)
             self._btn(bar, "打开目录",
                       lambda p=path: self._open_path(os.path.dirname(p))
                       ).pack(side="left")
-        ttk.Button(win, text="关闭", command=win.destroy).pack(pady=8)
+        ttk.Button(win, text="关闭", command=win.destroy).pack(pady=SPACE_S)
         self._fit_window(win, 760, 520, 640, 360, key="logs", content=nb)
+        self._pop_dialog(win)
 
     def _open_cache_dir(self) -> None:
         path = self.app.config.runtime_dir
@@ -2595,17 +2733,14 @@ class HelperUI:
                 parent=self._msg_parent())
             return
         win = tk.Toplevel(self.root)
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("清理缓存")
-        self._pop_dialog(win)
-        try:
-            win.grab_set()
-        except tk.TclError:
-            logger.debug("清理缓存窗口 grab 失败", exc_info=True)
         outer = ttk.Frame(win, padding=10)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="选择要清理的文件（Ctrl/Shift 多选；灰色为当前字幕，只清空不删除）：").pack(anchor="w")
         body = ttk.Frame(outer)
-        body.pack(fill="both", expand=True, pady=(6, 6))
+        body.pack(fill="both", expand=True, pady=(SPACE_S, SPACE_S))
         cols = ("kind", "label", "size", "mtime")
         tree = ttk.Treeview(body, columns=cols, show="headings",
                             selectmode="extended", height=12)
@@ -2616,7 +2751,7 @@ class HelperUI:
                 ("mtime", "修改时间", 120, "center")):
             tree.heading(name, text=text)
             tree.column(name, width=width, anchor=anchor)
-        tree.tag_configure("protected", foreground="#9aa0a6")
+        tree.tag_configure("protected", foreground=DISABLED)
         kinds = {"cast": "投屏", "local": "本地", "dmcache": "弹幕缓存",
                  "log": "日志", "legacy": "旧版"}
         for e in entries:
@@ -2667,8 +2802,13 @@ class HelperUI:
                    command=lambda: tree.selection_set(tree.get_children())
                    ).pack(side="left")
         ttk.Button(btns, text="清理选中", command=do_clean).pack(side="right")
-        ttk.Button(btns, text="取消", command=win.destroy).pack(side="right", padx=6)
+        ttk.Button(btns, text="取消", command=win.destroy).pack(side="right", padx=SPACE_S)
         self._fit_window(win, 680, 0, 560, 320, key="cache", content=outer)
+        self._pop_dialog(win)   # 先显示再 grab：withdrawn 时 grab 会抛 TclError
+        try:
+            win.grab_set()
+        except tk.TclError:
+            logger.debug("清理缓存窗口 grab 失败", exc_info=True)
 
     @staticmethod
     def _open_path(path: str) -> None:
@@ -2724,6 +2864,8 @@ class HelperUI:
 
         win = tk.Toplevel(self.root)
         self._about_win = win
+        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
+        win.withdraw()
         win.title("关于 DanmuDock")
         win.configure(bg=PAGE)
         if self.root.state() != "withdrawn":
@@ -2746,50 +2888,50 @@ class HelperUI:
         win.protocol("WM_DELETE_WINDOW", close)
 
         inner = tk.Frame(win, bg=PAGE)
-        inner.pack(fill="both", expand=True, padx=16, pady=14)
+        inner.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_L)
 
         head = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
-        head.pack(fill="x", pady=(0, 10))
+        head.pack(fill="x", pady=(0, SPACE_M))
         tk.Label(head, text="弹", bg=ACCENT, fg="white",
-                 font=(FONT_UI, 16, "bold"), width=2, height=1).pack(
-                     side="left", padx=(14, 12), pady=14)
+                 font=(FONT_UI, FONT_DIALOG, "bold"), width=2, height=1).pack(
+                     side="left", padx=(SPACE_L, SPACE_M), pady=SPACE_L)
         name_box = tk.Frame(head, bg=CARD)
-        name_box.pack(side="left", pady=10)
+        name_box.pack(side="left", pady=SPACE_M)
         tk.Label(name_box, text="DanmuDock 弹幕坞 小助手", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 13, "bold")).pack(anchor="w")
+                 font=(FONT_UI, FONT_DISPLAY, "bold")).pack(anchor="w")
         tk.Label(name_box, text="版本 v%s" % __version__, bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(anchor="w")
+                 font=(FONT_UI, FONT_CAPTION)).pack(anchor="w")
 
         def link(parent, text: str, url: str):
             label = tk.Label(parent, text=text, bg=CARD, fg=ACCENT,
                              cursor="hand2", anchor="w",
-                             font=(FONT_UI, 9, "underline"))
+                             font=(FONT_UI, FONT_CAPTION, "underline"))
             label.bind("<Button-1>", lambda _e, u=url: webbrowser.open(u))
             return label
 
         info = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
-        info.pack(fill="x", pady=(0, 10))
+        info.pack(fill="x", pady=(0, SPACE_M))
         for label, value in (("作者", __author__), ("许可证", "GPL-3.0")):
             row = tk.Frame(info, bg=CARD)
-            row.pack(fill="x", padx=14, pady=(8, 0))
+            row.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
             tk.Label(row, text=label, bg=CARD, fg=MUTED, width=6, anchor="w",
-                     font=(FONT_UI, 9)).pack(side="left")
+                     font=(FONT_UI, FONT_CAPTION)).pack(side="left")
             tk.Label(row, text=value, bg=CARD, fg=TEXT, anchor="w",
-                     font=(FONT_UI, 9)).pack(side="left")
+                     font=(FONT_UI, FONT_CAPTION)).pack(side="left")
         row = tk.Frame(info, bg=CARD)
-        row.pack(fill="x", padx=14, pady=(8, 12))
+        row.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, SPACE_M))
         tk.Label(row, text="项目地址", bg=CARD, fg=MUTED, width=6, anchor="w",
-                 font=(FONT_UI, 9)).pack(side="left")
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left")
         link(row, REPO_URL, REPO_URL).pack(side="left")
 
         update_card = tk.Frame(inner, bg=CARD, highlightthickness=1,
                                highlightbackground=BORDER)
-        update_card.pack(fill="both", expand=True, pady=(0, 10))
+        update_card.pack(fill="both", expand=True, pady=(0, SPACE_M))
         tk.Label(update_card, text="更新", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 10, "bold")).pack(anchor="w", padx=14,
-                                                  pady=(10, 2))
+                 font=(FONT_UI, FONT_TITLE, "bold")).pack(anchor="w", padx=SPACE_L,
+                                                  pady=(SPACE_M, SPACE_XS))
 
         auto_var = tk.BooleanVar(
             value=bool(getattr(self.app.config, "auto_update", False)))
@@ -2807,45 +2949,45 @@ class HelperUI:
         tk.Checkbutton(
             update_card, text="启动时检查更新", variable=auto_var,
             command=toggle_auto, bg=CARD, activebackground=CARD, fg=TEXT,
-            selectcolor=CARD, anchor="w", font=(FONT_UI, 9)).pack(
-                anchor="w", padx=12, pady=(2, 0))
+            selectcolor=CARD, anchor="w", font=(FONT_UI, FONT_CAPTION)).pack(
+                anchor="w", padx=SPACE_M, pady=(SPACE_XS, 0))
         tk.Label(update_card, text="只检查并提示，不静默安装。",
-                 bg=CARD, fg=MUTED, font=(FONT_UI, 8)).pack(
-                     anchor="w", padx=30, pady=(0, 4))
+                 bg=CARD, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(
+                     anchor="w", padx=SPACE_XXL, pady=(0, SPACE_XS))
 
         status_var = tk.StringVar(value="")
         update_url = [RELEASES_URL]
         checking = [False]
 
         action = tk.Frame(update_card, bg=CARD)
-        action.pack(fill="x", padx=14, pady=(2, 2))
+        action.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, SPACE_XS))
         check_btn = self._btn(action, "检查更新", lambda: start_check())
         check_btn.pack(side="left")
         status_label = tk.Label(action, textvariable=status_var, bg=CARD,
                                 fg=MUTED, anchor="w", justify="left",
-                                wraplength=360, font=(FONT_UI, 9))
-        status_label.pack(side="left", fill="x", expand=True, padx=(10, 0))
+                                wraplength=_px(360), font=(FONT_UI, FONT_CAPTION))
+        status_label.pack(side="left", fill="x", expand=True, padx=(SPACE_M, 0))
 
         links = tk.Frame(update_card, bg=CARD)
-        links.pack(fill="x", padx=14, pady=(2, 4))
+        links.pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, SPACE_XS))
         download_label = link(links, "打开下载页", RELEASES_URL)
         download_label.pack(side="left")
         tk.Label(links, text="·", bg=CARD, fg=MUTED,
-                 font=(FONT_UI, 9)).pack(side="left", padx=6)
+                 font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=SPACE_S)
         link(links, "Releases 页", RELEASES_URL).pack(side="left")
 
         notes_head = tk.Frame(update_card, bg=CARD)
-        notes_head.pack(fill="x", padx=14)
+        notes_head.pack(fill="x", padx=SPACE_L)
         tk.Label(notes_head, text="更新日志", bg=CARD, fg=TEXT,
-                 font=(FONT_UI, 9, "bold")).pack(side="left")
+                 font=(FONT_UI, FONT_TITLE, "bold")).pack(side="left")
         link(notes_head, "查看完整更新日志（CHANGELOG.md）",
-             CHANGELOG_URL).pack(side="left", padx=(10, 0))
+             CHANGELOG_URL).pack(side="left", padx=(SPACE_M, 0))
 
         notes_box = tk.Frame(update_card, bg=CARD)
-        notes_box.pack(fill="both", expand=True, padx=14, pady=(4, 10))
-        notes_text = tk.Text(notes_box, height=9, wrap="word", bg="#fbfcfd",
-                             fg=TEXT, bd=0, relief="flat", padx=8, pady=6,
-                             font=(FONT_UI, 9), highlightthickness=1,
+        notes_box.pack(fill="both", expand=True, padx=SPACE_L, pady=(SPACE_XS, SPACE_M))
+        notes_text = tk.Text(notes_box, height=9, wrap="word", bg=SURFACE,
+                             fg=TEXT, bd=0, relief="flat", padx=SPACE_S, pady=SPACE_S,
+                             font=(FONT_UI, FONT_CAPTION), highlightthickness=1,
                              highlightbackground=BORDER)
         notes_scroll = ttk.Scrollbar(notes_box, orient="vertical",
                                      command=notes_text.yview)
@@ -2930,9 +3072,8 @@ class HelperUI:
         self._btn(footer, "关闭", close, primary=True).pack(side="right")
 
         self._fit_window(win, 620, 0, 520, 460, key="about", content=inner)
+        self._pop_dialog(win)   # 建完控件再显示，首帧即内容
         try:
             win.grab_set()
-            win.lift()
-            win.focus_force()
         except tk.TclError:
             pass
