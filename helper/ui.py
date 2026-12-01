@@ -2064,16 +2064,18 @@ class HelperUI:
 
         # 高级过滤
         _, adv = section("高级过滤", "按内容和重复度过滤，可能误伤正常弹幕，酌情开启")
-        emoji_var = check(adv, "屏蔽包含 emoji 的弹幕", cfg.filter_block_emoji)
-        tk.Label(adv, text="屏蔽", bg=CARD, fg=TEXT,
+        adv_row1 = tk.Frame(adv, bg=CARD)
+        adv_row1.pack(fill="x")
+        emoji_var = check(adv_row1, "屏蔽包含 emoji 的弹幕", cfg.filter_block_emoji)
+        tk.Label(adv_row1, text="屏蔽", bg=CARD, fg=TEXT,
                  font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(0, SPACE_XS))
         dedupe_var = tk.StringVar(
             value=str(cfg.filter_dedupe_window) if cfg.filter_dedupe_window else "")
-        tk.Entry(adv, textvariable=dedupe_var, width=6, bd=0, relief="flat",
+        tk.Entry(adv_row1, textvariable=dedupe_var, width=6, bd=0, relief="flat",
                  bg=SURFACE, fg=TEXT, justify="center", highlightthickness=1,
                  highlightbackground=BORDER, font=(FONT_UI, FONT_BODY)).pack(side="left",
                                                                      ipady=SPACE_XS)
-        tk.Label(adv, text="秒内重复的相同弹幕（0/空=关闭）", bg=CARD, fg=TEXT,
+        tk.Label(adv_row1, text="秒内重复的相同弹幕（0/空=关闭）", bg=CARD, fg=TEXT,
                  font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(SPACE_XS, 0))
         merge_row = tk.Frame(adv, bg=CARD)
         merge_row.pack(fill="x", pady=(SPACE_XS, 0))
