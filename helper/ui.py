@@ -541,7 +541,7 @@ class HelperUI:
         # ---- 右：加载状态（固定宽度右栏顶部，分段/搜索切换都不动它） ----
         self.status_card, status_body = widgets.section(
             right, "加载状态", "当前这集从哪来、几段正常",
-            hint_wrap=_px(320))
+            padx=0, pady=(0, SPACE_M), hint_wrap=_px(320))
         self.status_vars = {}
         self.status_labels = {}
         for label in PANEL_ROWS:
