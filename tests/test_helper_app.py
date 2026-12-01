@@ -1321,6 +1321,16 @@ class CacheFallbackTest(unittest.TestCase):
         self.assertTrue(second[1])
         self.assertEqual(calls, [])
 
+    def _offline_preview(self, cid=424242):
+        """给 load() 一个最小可用的 Preview：单测不碰 B 站网络（CI 会 412）。"""
+        from core.danmaku import Collected
+        from core.resolver import ResolveResult
+        from helper.app import Preview
+        self.app.collector = lambda cid_, http: Collected([], 0, 0)
+        return Preview(target="BV1ipyUzoE3m",
+                       result=ResolveResult(kind="ugc", title="离线测试",
+                                            cid=cid, bvid="BV1ipyUzoE3m"))
+
     def test_load_result_carries_seg_counters(self):
         """seg 降级时 LoadResult 要带失败/坏段数与 degraded，右栏状态块才有得显示。"""
         from core.danmaku import Collected, Danmaku
@@ -1328,27 +1338,32 @@ class CacheFallbackTest(unittest.TestCase):
                  Danmaku(3.0, 1, 25, 0, "残缺二", "2", "u2")]
         degraded = Collected(items, 0, 2, seg_failed=2, seg_bad=1,
                              seg_errors=["seg 2 HTTP 500"])
+        preview = self._offline_preview()
         self.app.collector = lambda cid, http: degraded
-        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        result = self.app.load(preview)
         self.assertEqual(result.seg_failed, 2)
         self.assertEqual(result.seg_bad, 1)
         self.assertTrue(result.seg_degraded)
 
     def test_load_result_seg_counters_default_zero(self):
-        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        result = self.app.load(self._offline_preview())
         self.assertEqual((result.seg_failed, result.seg_bad), (0, 0))
         self.assertFalse(result.seg_degraded)
 
     def test_load_result_from_cache_has_zero_seg_counters(self):
         """缓存只存 xml_count / seg_count：命中缓存时 seg 计数兜底 0，不抛异常。"""
-        first = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        from core.danmaku import Collected, Danmaku
+        preview = self._offline_preview()
+        self.app.collector = lambda cid, http: Collected(
+            [Danmaku(1.0, 1, 25, 0, "离线", "1", "u1")], 1, 1)
+        first = self.app.load(preview)
         self.assertFalse(first.cached)
 
         def no_collect(cid, http):
             raise AssertionError("命中缓存时不该再拉网络")
 
         self.app.collector = no_collect
-        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        result = self.app.load(preview)
         self.assertTrue(result.cached)
         self.assertEqual((result.seg_failed, result.seg_bad), (0, 0))
         self.assertFalse(result.seg_degraded)
