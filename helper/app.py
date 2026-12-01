@@ -105,6 +105,11 @@ class LoadResult:
     filtered: int = 0
     cached: bool = False          # 本次弹幕是否来自本地缓存（0.6.2）
     cache_age: float = 0.0        # 缓存写入时间戳，配合 dmcache.age_note 显示
+    # seg 分段容错结果（0.7.2 P4）：主面板右栏要显示“这次是不是残缺数据”，
+    # 之前只在 note 字符串里，界面拿不到结构化值。
+    seg_failed: int = 0           # 失败段数（请求/解析失败，已跳过）
+    seg_bad: int = 0              # 坏段数（有响应但内容解不出来）
+    seg_degraded: bool = False    # seg_failed / seg_bad 任一非 0 即 True
 
 
 class Listener:
@@ -929,13 +934,19 @@ class HelperApp:
             warning = "这个视频没有弹幕（或接口没返回数据）"
             logger.warning("加载无弹幕：%s cid=%s", title, cid)
 
+        # seg 段状态随 LoadResult 一起回传：缓存命中的 Collected 只恢复
+        # xml_count / seg_count（core/dmcache.py），失败/坏段计数用 getattr 兜底 0。
+        seg_failed = int(getattr(collected, "seg_failed", 0) or 0)
+        seg_bad = int(getattr(collected, "seg_bad", 0) or 0)
         return LoadResult(ok=bool(collected.danmakus), target=preview.target,
                           title=title, cid=cid, kind=res.kind,
                           xml_count=collected.xml_count, seg_count=collected.seg_count,
                           total=len(collected.danmakus), events=events,
                           ass_path=ass_path, note=note, warning=warning,
                           reloaded=reloaded, filtered=dropped,
-                          cached=from_cache, cache_age=cache_age)
+                          cached=from_cache, cache_age=cache_age,
+                          seg_failed=seg_failed, seg_bad=seg_bad,
+                          seg_degraded=bool(seg_failed or seg_bad))
 
     # ---- 时间轴微调 ----------------------------------------------------
     def _local_pid(self) -> str:

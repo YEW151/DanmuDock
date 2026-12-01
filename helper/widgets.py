@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from . import tokens
 
-__all__ = ["BANNER_KINDS", "BANNER_MAX", "banner", "banner_text", "button",
-           "card", "field", "normalize_kind", "section", "set_space", "space",
-           "toggle"]
+__all__ = ["BANNER_KINDS", "BANNER_MAX", "PANEL_EMPTY", "PANEL_KINDS",
+           "PANEL_LEVELS", "banner", "banner_text", "button", "card", "field",
+           "normalize_kind", "panel_level", "panel_status", "section",
+           "set_space", "space", "switch_segment", "toggle"]
 
 # ---- tkinter 延迟导入 -------------------------------------------------
 _TK = None
@@ -84,6 +85,90 @@ def banner_text(text, limit: int = BANNER_MAX) -> str:
     if len(cleaned) > cap:
         return cleaned[:cap].rstrip() + "…"
     return cleaned
+
+
+# ---- 主面板 master-detail（纯逻辑，无 tkinter） ------------------------
+PANEL_KINDS = {"ugc": "UGC 投稿", "pgc": "番剧/影视", "cheese": "课程"}
+PANEL_LEVELS = ("ok", "warn", "empty")
+PANEL_EMPTY = "还没有加载弹幕"
+
+
+def switch_segment(frames, name, pack_options=None):
+    """切主面板分段：只 pack / pack_forget，**不 destroy、不重建**。
+
+    所以切回原分段时，Treeview 选中行、Listbox 选中项与滚动位置都还在。
+    ``frames`` 是 {"分段名": 容器} 映射，``name`` 不在其中直接抛 KeyError
+    （少一个分段是接线 bug，不静默吞掉）；返回被显示的那一块。
+    """
+    if name not in frames:
+        raise KeyError(name)
+    options = {"fill": "both", "expand": True}
+    if pack_options:
+        options.update(pack_options)
+    shown = frames[name]
+    for key, frame in frames.items():
+        if key == name:
+            frame.pack(**options)
+        else:
+            frame.pack_forget()
+    return shown
+
+
+def _cache_text(result, age_text=""):
+    """缓存那一行：命中带年龄（年龄由调用方算好），否则说明这次是新拉的。"""
+    if bool(getattr(result, "cached", False)):
+        return "命中本地缓存" + ("（%s）" % age_text if age_text else "")
+    return "本次新拉取"
+
+
+def panel_status(result, age_text=""):
+    """把 ``helper.app.LoadResult`` 摊平成主面板状态块的行：[(标签, 文本)]。
+
+    固定 5 行（标题 / 来源 / 条数 / 段状态 / 缓存），行数固定界面才好预先建好
+    标签——状态更新只改 StringVar，不重建控件。``result`` 为 None（还没加载）
+    或 ``ok=False``（没拉到弹幕）时给占位文案；``age_text`` 由调用方用
+    ``core.dmcache.age_note`` 预先算好，纯函数本身不读时间。
+    """
+    if result is None:
+        return [("标题", PANEL_EMPTY), ("来源", "—"), ("条数", "—"),
+                ("段状态", "—"), ("缓存", "—")]
+    ok = bool(getattr(result, "ok", False))
+    title = str(getattr(result, "title", "") or "").strip() or "（无标题）"
+    if not ok:
+        title = str(getattr(result, "warning", "") or "").strip() or title
+    kind = str(getattr(result, "kind", "") or "").strip()
+    source = PANEL_KINDS.get(kind, kind or "未知")
+    if bool(getattr(result, "cached", False)):
+        source = "缓存 · " + source        # 来源三类：UGC / 番剧 / 缓存
+    rows = [("标题", title), ("来源", source)]
+    if ok:
+        rows.append(("条数", "总 %d 条 / 保留 %d 条" % (
+            int(getattr(result, "total", 0) or 0),
+            int(getattr(result, "events", 0) or 0))))
+    else:
+        rows.append(("条数", "—"))
+    failed = int(getattr(result, "seg_failed", 0) or 0)
+    bad = int(getattr(result, "seg_bad", 0) or 0)
+    if not ok:
+        rows.extend([("段状态", "—"), ("缓存", "—")])
+    elif failed or bad:
+        rows.append(("段状态", "%d 段失败 / %d 段数据异常（已用剩余部分）"
+                     % (failed, bad)))
+        rows.append(("缓存", _cache_text(result, age_text)))
+    else:
+        rows.append(("段状态", "全部段正常"))
+        rows.append(("缓存", _cache_text(result, age_text)))
+    return rows
+
+
+def panel_level(result):
+    """状态块的语气：ok / warn（seg 降级）/ empty（没加载或没拉到弹幕）。"""
+    if result is None or not bool(getattr(result, "ok", False)):
+        return "empty"
+    if int(getattr(result, "seg_failed", 0) or 0) \
+            or int(getattr(result, "seg_bad", 0) or 0):
+        return "warn"
+    return "ok"
 
 
 # ---- 组件 --------------------------------------------------------------

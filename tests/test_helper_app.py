@@ -1321,5 +1321,38 @@ class CacheFallbackTest(unittest.TestCase):
         self.assertTrue(second[1])
         self.assertEqual(calls, [])
 
+    def test_load_result_carries_seg_counters(self):
+        """seg 降级时 LoadResult 要带失败/坏段数与 degraded，右栏状态块才有得显示。"""
+        from core.danmaku import Collected, Danmaku
+        items = [Danmaku(1.0, 1, 25, 0, "残缺", "1", "u1"),
+                 Danmaku(3.0, 1, 25, 0, "残缺二", "2", "u2")]
+        degraded = Collected(items, 0, 2, seg_failed=2, seg_bad=1,
+                             seg_errors=["seg 2 HTTP 500"])
+        self.app.collector = lambda cid, http: degraded
+        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        self.assertEqual(result.seg_failed, 2)
+        self.assertEqual(result.seg_bad, 1)
+        self.assertTrue(result.seg_degraded)
+
+    def test_load_result_seg_counters_default_zero(self):
+        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        self.assertEqual((result.seg_failed, result.seg_bad), (0, 0))
+        self.assertFalse(result.seg_degraded)
+
+    def test_load_result_from_cache_has_zero_seg_counters(self):
+        """缓存只存 xml_count / seg_count：命中缓存时 seg 计数兜底 0，不抛异常。"""
+        first = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        self.assertFalse(first.cached)
+
+        def no_collect(cid, http):
+            raise AssertionError("命中缓存时不该再拉网络")
+
+        self.app.collector = no_collect
+        result = self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        self.assertTrue(result.cached)
+        self.assertEqual((result.seg_failed, result.seg_bad), (0, 0))
+        self.assertFalse(result.seg_degraded)
+
+
 if __name__ == "__main__":
     unittest.main()

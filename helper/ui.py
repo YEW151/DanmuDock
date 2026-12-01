@@ -17,6 +17,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
+from core.dmcache import age_note as cache_age_note
 from core.resolver import looks_like_bili_target
 from core.search import human_count, web_search_url
 
@@ -33,7 +34,8 @@ from .tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DANGER, DISABLED,
                      FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DIALOG,
                      FONT_DISPLAY, FONT_MONO, FONT_TITLE, FONT_UI, HOVER,
                      MUTED, PAGE, SELECT, SPACE_L, SPACE_M, SPACE_S, SPACE_XL,
-                     SPACE_XS, SPACE_XXL, STATUS_BG, SURFACE, TEXT, TEXT_ALT)
+                     SPACE_XS, SPACE_XXL, STATUS_BG, SURFACE, TEXT, TEXT_ALT,
+                     WARN)
 from .tokens import OK as OK_COLOR  # noqa: E402 - 旧名沿用，语义同 tokens.OK
 from .update import CHANGELOG_URL, RELEASES_URL, REPO_URL, UpdateInfo
 from .win_reload import foreground_pid, window_rect_for_pid
@@ -45,6 +47,13 @@ ICON_PATH = os.path.join(ROOT_DIR, "assets", "icon.ico")
 FAB_ALPHA_OUT = 0.30      # 贴在窗口外：能看见但不抢眼
 FAB_ALPHA_IN = 0.16       # 收进窗口内（贴屏幕右沿/最大化）：几乎看不见
 FAB_ALPHA_HOVER = 0.90
+
+# 主面板 master-detail（0.7.2 P4）：左列（搜索结果 / 选集）吸收剩余宽度，
+# 右列固定宽度，分段按钮常驻、切换只 pack / pack_forget。
+SEGMENTS = ("results", "episodes")
+SEGMENT_LABELS = {"results": "搜索结果", "episodes": "选集"}
+PANEL_ROWS = ("标题", "来源", "条数", "段状态", "缓存")
+PANEL_DETAIL_W = 368      # 右栏固定宽度（设计像素）：320 换行宽 + 两侧留白
 
 _DPI_READY = False
 
@@ -388,8 +397,8 @@ class HelperUI:
         body = tk.Frame(self.root, bg=PAGE)
         body.pack(fill="both", expand=True, padx=SPACE_XL, pady=SPACE_L)
         body.rowconfigure(0, weight=1)
-        body.columnconfigure(0, weight=3, uniform="col")
-        body.columnconfigure(1, weight=2, uniform="col")
+        body.columnconfigure(0, weight=1)
+        body.columnconfigure(1, weight=0, minsize=_px(PANEL_DETAIL_W))
 
         left = tk.Frame(body, bg=PAGE)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, SPACE_M))
@@ -472,6 +481,20 @@ class HelperUI:
                  anchor="w", wraplength=_px(520), justify="left",
                  font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
 
+        # 分段控件（常驻）：结果表格与选集两块都建好，切换不销毁不重建
+        self.seg_bar = tk.Frame(card, bg=CARD)
+        self.seg_bar.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
+        self._segment = SEGMENTS[0]
+        self._segment_frames = {}
+        self.seg_buttons = {}
+        for name in SEGMENTS:
+            button = widgets.button(self.seg_bar, SEGMENT_LABELS[name],
+                                    lambda n=name: self._show_segment(n))
+            button.configure(font=(FONT_UI, FONT_CAPTION), padx=SPACE_L,
+                             pady=SPACE_XS, highlightthickness=0)
+            button.pack(side="left", padx=(0, SPACE_S))
+            self.seg_buttons[name] = button
+
         # 结果表格
         self.result_frame = tk.Frame(card, bg=CARD)
         self.result_tree = ttk.Treeview(
@@ -493,8 +516,6 @@ class HelperUI:
         rscroll.pack(side="right", fill="y")
         self.result_tree.bind("<Double-Button-1>", self._on_pick_result)
         self.result_tree.bind("<Return>", self._on_pick_result)
-        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
-        self.result_frame.pack_forget()
 
         # 选集
         self.list_frame = tk.Frame(card, bg=CARD)
@@ -512,6 +533,31 @@ class HelperUI:
         self.episode_list.pack(side="left", fill="both", expand=True)
         escroll.pack(side="right", fill="y")
         self.episode_list.bind("<Double-Button-1>", lambda e: self._on_load())
+
+        self._segment_frames = {"results": self.result_frame,
+                                "episodes": self.list_frame}
+        self._show_segment(self._segment)
+
+        # ---- 右：加载状态（固定宽度右栏顶部，分段/搜索切换都不动它） ----
+        self.status_card, status_body = widgets.section(
+            right, "加载状态", "当前这集从哪来、几段正常",
+            hint_wrap=_px(320))
+        self.status_vars = {}
+        self.status_labels = {}
+        for label in PANEL_ROWS:
+            line = tk.Frame(status_body, bg=CARD)
+            line.pack(fill="x", pady=(0, SPACE_XS))
+            tk.Label(line, text=label, bg=CARD, fg=MUTED, width=5, anchor="w",
+                     font=(FONT_UI, FONT_CAPTION)).pack(side="left")
+            var = tk.StringVar(value="—")
+            value = tk.Label(line, textvariable=var, bg=CARD, fg=TEXT_ALT,
+                             anchor="w", justify="left",
+                             wraplength=_px(320) - _px(56),
+                             font=(FONT_UI, FONT_CAPTION))
+            value.pack(side="left", fill="x", expand=True)
+            self.status_vars[label] = var
+            self.status_labels[label] = value
+        self._render_status(None)
 
         # ---- 右：已选弹幕 ----
         card = self._card(right)
@@ -601,6 +647,38 @@ class HelperUI:
 
         self.suggest_frame.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_M))
         self.suggest_frame.pack_forget()
+
+    def _paint_segments(self) -> None:
+        """选中分段用主色（白字），其余用浅底——按钮常驻，只改配色不重建。"""
+        for name, button in self.seg_buttons.items():
+            active = name == self._segment
+            button.configure(bg=ACCENT if active else SURFACE,
+                             fg="white" if active else TEXT,
+                             activebackground=ACCENT_DARK if active else HOVER,
+                             activeforeground="white" if active else TEXT)
+
+    def _show_segment(self, name: str) -> None:
+        """切主面板分段：只 pack / pack_forget，不销毁不重建。
+
+        结果表格与选集列表一直活着，切回来时选中行、滚动位置都还在。
+        """
+        if name not in self._segment_frames:
+            return
+        self._segment = name
+        self._paint_segments()
+        widgets.switch_segment(self._segment_frames, name,
+                               {"pady": (0, SPACE_S)})
+
+    def _render_status(self, result, age_text: str = "") -> None:
+        """把 LoadResult 写进右栏状态块：只改 StringVar，不动控件。"""
+        for label, text in widgets.panel_status(result, age_text):
+            var = self.status_vars.get(label)
+            if var is not None:
+                var.set(text)
+        note = self.status_labels.get("段状态")
+        if note is not None:
+            note.configure(fg=WARN if widgets.panel_level(result) == "warn"
+                           else TEXT_ALT)
 
     def _build_fab(self) -> None:
         self.fab = tk.Toplevel(self.root)
@@ -1087,9 +1165,7 @@ class HelperUI:
         for iid in self.result_tree.get_children():
             self.result_tree.delete(iid)
         self.episode_list.delete(0, tk.END)
-        self.result_frame.pack_forget()
-        self.list_frame.pack_forget()
-        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
+        self._show_segment("results")
         self.info_var.set("正在搜索「%s」…" % text)
         self._set_status("正在搜索…")
         self._search_pending = True
@@ -1138,7 +1214,6 @@ class HelperUI:
     def _start_preview(self, text: str) -> None:
         self._preview = None
         self.episode_list.delete(0, tk.END)
-        self.list_frame.pack_forget()
         self._set_load_state("加载")
         self.info_var.set("解析中…")
         self._set_status("解析中…")
@@ -1146,7 +1221,7 @@ class HelperUI:
 
     def _on_load(self) -> None:
         preview = self._preview
-        if preview is not None and self.list_frame.winfo_ismapped():
+        if preview is not None and self._segment == "episodes":
             selection = self.episode_list.curselection()
             if not selection:
                 self._set_status("先在列表里选一集")
@@ -1172,7 +1247,7 @@ class HelperUI:
             self._set_status("先搜索或选中一集，再强制刷新")
             return
         episode = None
-        if self.list_frame.winfo_ismapped():
+        if self._segment == "episodes":
             selection = self.episode_list.curselection()
             if selection:
                 episode = preview.result.episodes[selection[0]]
@@ -1348,8 +1423,7 @@ class HelperUI:
         for iid in self.result_tree.get_children():
             self.result_tree.delete(iid)
         self.episode_list.delete(0, tk.END)
-        self.result_frame.pack_forget()
-        self.list_frame.pack_forget()
+        self._render_status(None)      # 换目标/清空：右栏状态块跟着回占位
 
     def _refresh_suggest(self) -> None:
         """顶部提示行：优先用 Macast 片名，其次用目录拼音猜到的片名。"""
@@ -1649,9 +1723,7 @@ class HelperUI:
                 if ep.section:
                     label += "  [%s]" % ep.section
                 self.episode_list.insert(tk.END, label)
-            self.result_frame.pack_forget()
-            if not self.list_frame.winfo_ismapped():
-                self.list_frame.pack(fill="both", expand=True, pady=(0, SPACE_S))
+            self._show_segment("episodes")
             self._set_load_state("加载选中的一集")
             self._set_status("共 %d 集：双击或点“加载选中的一集”" % preview.episode_count)
             number, self._auto_episode = self._auto_episode, 0
@@ -1665,7 +1737,7 @@ class HelperUI:
                     self.episode_list.see(index)
                     self._set_status("已选中第 %d 集：确认后点“加载选中的一集”" % number)
             return
-        self.list_frame.pack_forget()
+        self._show_segment("results")
         if auto:
             # 自动搜索来的：只显示，等用户点“加载”，绝不静默加载
             self._auto_episode = 0
@@ -1701,8 +1773,7 @@ class HelperUI:
             first = str(0)
             self.result_tree.selection_set(first)
             self.result_tree.focus(first)
-        self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
-        self.list_frame.pack_forget()
+        self._show_segment("results")
         self.info_var.set("找到 %d 个结果：双击加载；番剧会先列集数" % len(self._hits))
         self._set_status("搜索完成：%d 个结果" % len(self._hits))
         keyword, self._auto_keyword = self._auto_keyword, ""
@@ -1714,9 +1785,9 @@ class HelperUI:
 
     def _apply_result(self, result) -> None:
         self._preview = None
-        self.list_frame.pack_forget()
-        if self._hits:
-            self.result_frame.pack(fill="both", expand=True, pady=(SPACE_S, 0))
+        self._render_status(result,
+                            cache_age_note(result.cache_age) if result.cached else "")
+        self._show_segment("results")
         self._set_load_state("重新加载" if result.ok else "加载")
         self.sel_title_var.set(result.title if result.ok else "未加载")
         self.sel_url_var.set(result.target or "")

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -129,6 +130,94 @@ class WidgetSmokeTest(unittest.TestCase):
         self.assertTrue(left_var.get())
         self.assertEqual(top_box.winfo_manager(), "pack")
         self.assertEqual(str(strip_frame.cget("bg")), widgets.tokens.STATUS_BG)
+
+
+class PanelStatusTest(unittest.TestCase):
+    """状态块文案是纯函数：不接 Tk 也能测全部分支。"""
+
+    def test_empty_placeholder(self):
+        rows = widgets.panel_status(None)
+        self.assertEqual([label for label, _ in rows],
+                         ["标题", "来源", "条数", "段状态", "缓存"])
+        self.assertEqual(rows[0][1], widgets.PANEL_EMPTY)
+        self.assertEqual(rows[1][1], "—")
+
+    def test_ok_rows(self):
+        result = SimpleNamespace(ok=True, title="某视频", kind="ugc", total=12,
+                                 events=10, seg_failed=0, seg_bad=0,
+                                 cached=False, cache_age=0.0)
+        rows = dict(widgets.panel_status(result))
+        self.assertEqual(rows["标题"], "某视频")
+        self.assertEqual(rows["来源"], "UGC 投稿")
+        self.assertEqual(rows["条数"], "总 12 条 / 保留 10 条")
+        self.assertEqual(rows["段状态"], "全部段正常")
+        self.assertEqual(rows["缓存"], "本次新拉取")
+        self.assertEqual(rows["来源"], "UGC 投稿")      # 新拉取时来源不带缓存前缀
+
+    def test_degraded_and_cache_age(self):
+        result = SimpleNamespace(ok=True, title="T", kind="pgc", total=5, events=5,
+                                 seg_failed=2, seg_bad=1, cached=True,
+                                 cache_age=7200.0)
+        rows = dict(widgets.panel_status(result, "2 小时前"))
+        self.assertIn("2 段失败", rows["段状态"])
+        self.assertIn("1 段数据异常", rows["段状态"])
+        self.assertEqual(rows["缓存"], "命中本地缓存（2 小时前）")
+        self.assertEqual(rows["来源"], "缓存 · 番剧/影视")
+
+    def test_failed_result_uses_warning_and_dashes(self):
+        result = SimpleNamespace(ok=False, title="T", kind="ugc", total=0,
+                                 events=0, warning="这个视频没有弹幕",
+                                 seg_failed=0, seg_bad=0, cached=False,
+                                 cache_age=0.0)
+        rows = dict(widgets.panel_status(result))
+        self.assertEqual(rows["标题"], "这个视频没有弹幕")
+        self.assertEqual(rows["条数"], "—")
+        self.assertEqual(rows["段状态"], "—")
+        self.assertEqual(rows["缓存"], "—")
+
+
+class PanelLevelTest(unittest.TestCase):
+    def test_levels(self):
+        self.assertEqual(widgets.panel_level(None), "empty")
+        self.assertEqual(widgets.panel_level(SimpleNamespace(ok=False)), "empty")
+        self.assertEqual(widgets.panel_level(
+            SimpleNamespace(ok=True, seg_failed=0, seg_bad=0)), "ok")
+        self.assertEqual(widgets.panel_level(
+            SimpleNamespace(ok=True, seg_failed=1, seg_bad=0)), "warn")
+
+
+class _FakeFrame:
+    """只记 pack / pack_forget；没有 destroy —— 一旦被调用就会 AttributeError。"""
+
+    def __init__(self):
+        self.log = []
+
+    def pack(self, **kw):
+        self.log.append(("pack", kw))
+
+    def pack_forget(self):
+        self.log.append(("forget",))
+
+
+class SwitchSegmentTest(unittest.TestCase):
+    def test_only_pack_and_forget_never_rebuild(self):
+        results, episodes = _FakeFrame(), _FakeFrame()
+        shown = widgets.switch_segment({"results": results, "episodes": episodes},
+                                       "episodes")
+        self.assertIs(shown, episodes)          # 返回同一对象：没有重建
+        self.assertEqual(results.log, [("forget",)])
+        self.assertEqual(episodes.log[0], ("pack", {"fill": "both", "expand": True}))
+
+    def test_pack_options_merge(self):
+        first, second = _FakeFrame(), _FakeFrame()
+        widgets.switch_segment({"a": first, "b": second}, "a", {"pady": (0, 4)})
+        self.assertEqual(first.log[0][1],
+                         {"fill": "both", "expand": True, "pady": (0, 4)})
+        self.assertEqual(second.log, [("forget",)])
+
+    def test_unknown_segment_raises(self):
+        with self.assertRaises(KeyError):
+            widgets.switch_segment({"a": _FakeFrame()}, "b")
 
 
 if __name__ == "__main__":
