@@ -18,12 +18,13 @@ import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
 from core.resolver import looks_like_bili_target
-from core.search import web_search_url
+from core.search import human_count, web_search_url
 
 from . import __author__, __version__
 from .autostart import supported as autostart_supported
 from .app import (GlobalHotkey, HelperError, clean_search_title,
-                  parse_hotkey, pick_best_hit, stream_key, title_episode)
+                  marker_should_show, parse_hotkey, pick_best_hit, stream_key,
+                  title_episode)
 from .fab_place import place_edge_tab
 from .local_media import search_keyword
 from .ui_texts import idle_texts
@@ -406,12 +407,14 @@ class HelperUI:
         # 结果表格
         self.result_frame = tk.Frame(card, bg=CARD)
         self.result_tree = ttk.Treeview(
-            self.result_frame, columns=("title", "source", "info"),
+            self.result_frame,
+            columns=("title", "source", "info", "danmaku"),
             show="headings", style="Results.Treeview", height=8)
         for col, text, width, anchor in (
-                ("title", "标题", 380, "w"),
-                ("source", "来源", 90, "center"),
-                ("info", "集数 / 时长", 170, "w")):
+                ("title", "标题", 330, "w"),
+                ("source", "来源", 80, "center"),
+                ("info", "集数 / 时长", 150, "w"),
+                ("danmaku", "弹幕", 80, "center")):
             self.result_tree.heading(col, text=text, anchor=anchor)
             self.result_tree.column(col, width=width, anchor=anchor,
                                     stretch=(col == "title"))
@@ -563,6 +566,52 @@ class HelperUI:
         except tk.TclError:
             pass
 
+    def _tray_menu_entries(self) -> list:
+        """托盘菜单 spec：文案/层级/勾选由 win_tray.tray_menu_spec 定义。
+
+        这里只填动作回调（仍走 ``self._post`` 投递给 Tk 线程）；整体赋值给
+        ``tray.menu`` 即生效，托盘线程下次右键重读。
+        """
+        from .win_tray import tray_menu_spec
+        return tray_menu_spec(self.app.config, {
+            "open_panel": self.show,
+            "settings": lambda: self._post(self.open_settings),
+            "toggle_cast_autostart": lambda: self._post(
+                self._toggle_cast, "cast_autostart", "投屏时自动启动"),
+            "toggle_cast_popup": lambda: self._post(
+                self._toggle_cast, "cast_popup", "投屏时弹出面板"),
+            "log_viewer": lambda: self._post(self.open_log_viewer),
+            "open_log": lambda: self._post(self._open_log),
+            "open_dir": lambda: self._post(self._open_dir),
+            "clean_cache": lambda: self._post(self.open_cache_cleaner),
+            "reset_fab": lambda: self._post(self._reset_fab),
+            "about": lambda: self._post(self.open_about),
+            "restart": lambda: self._post(self.app.restart),
+            "uninstall": lambda: self._post(self._confirm_uninstall, False),
+            "quit": lambda: self._post(self.quit),
+        })
+
+    def _refresh_tray_menu(self) -> None:
+        """配置变了就整体替换 tray.menu，保证下次右键的标签/勾选是最新的。"""
+        tray = getattr(self, "_tray", None)
+        if tray is None:
+            return
+        try:
+            tray.menu = self._tray_menu_entries()
+        except Exception:
+            logger.exception("刷新托盘菜单失败")
+
+    def _toggle_cast(self, key: str, label: str) -> None:
+        """托盘一键开关：写配置并立刻刷新菜单勾选（在 Tk 线程里跑）。"""
+        new = not bool(getattr(self.app.config, key, False))
+        try:
+            self.app.update_settings({key: new})
+        except HelperError as e:
+            self._set_status("保存失败：%s" % e)
+            return
+        self._set_status("%s：%s" % (label, "开" if new else "关"))
+        self._refresh_tray_menu()
+
     def _build_tray(self):
         if os.name != "nt":
             return None
@@ -571,21 +620,7 @@ class HelperUI:
         except Exception:
             logger.exception("托盘模块不可用")
             return None
-        menu = [
-            ("打开面板", self.show),
-            ("设置…", lambda: self._post(self.open_settings)),
-            ("关于", lambda: self._post(self.open_about)),
-            ("查看日志…", lambda: self._post(self.open_log_viewer)),
-            ("打开日志文件", lambda: self._post(self._open_log)),
-            ("打开数据目录", lambda: self._post(self._open_dir)),
-            ("清理缓存…", lambda: self._post(self.open_cache_cleaner)),
-            ("重启", lambda: self._post(self.app.restart)),
-            ("重置标签位置", lambda: self._post(self._reset_fab)),
-            ("-", None),
-            ("卸载 DanmuDock…", lambda: self._post(self._confirm_uninstall, False)),
-            ("退出", lambda: self._post(self.quit)),
-        ]
-        tray = TrayIcon("DanmuDock 弹幕坞 · 弹幕助手", menu,
+        tray = TrayIcon("DanmuDock 弹幕坞 · 弹幕助手", self._tray_menu_entries(),
                         on_activate=self.show,
                         icon_path=ICON_PATH)
         if not tray.start():
@@ -600,6 +635,8 @@ class HelperUI:
         menu.add_command(label="打开日志文件", command=self._open_log)
         menu.add_command(label="打开数据目录", command=self._open_dir)
         menu.add_command(label="清理缓存…", command=self.open_cache_cleaner)
+        menu.add_command(label="强制刷新弹幕（忽略缓存）",
+                         command=self._on_force_reload)
         menu.add_command(label="重启", command=self.app.restart)
         menu.add_separator()
         menu.add_command(label="卸载 DanmuDock…", command=lambda: self._confirm_uninstall(False))
@@ -621,7 +658,9 @@ class HelperUI:
             self._show_now()
             self._maybe_auto_search()
         else:
+            # 投屏拉起但不弹面板：只留小标签，自动搜索照跑（用户要的“不弹也搜”）。
             self._place_fab()
+            self._maybe_auto_search()
 
     def _tick(self) -> None:
         try:
@@ -637,13 +676,25 @@ class HelperUI:
                 pass
 
     def _check_show_request(self) -> None:
-        """第二次启动（单实例已存在）会写标记文件；这里消费并弹面板。"""
+        """第二次启动（单实例已存在）会写标记文件；这里消费并按来源决定是否弹面板。
+
+        投屏拉起时标记里写 ``cast``：``cast_popup=false`` 就只当一次“有投屏了”，
+        保持后台（自动搜索照常），不把窗口怼到正在播的视频前面。
+        """
         flag = getattr(self.app.config, "show_path", "")
         if not flag or not os.path.exists(flag):
             return
         try:
+            with open(flag, "r", encoding="utf-8") as f:
+                kind = f.read(32).strip()
+        except OSError:
+            kind = ""
+        try:
             os.unlink(flag)
         except OSError:
+            return
+        if not marker_should_show(self.app.config, kind):
+            logger.info("投屏拉起，但“投屏时自动弹面板”已关，保持后台")
             return
         self.show()
 
@@ -688,6 +739,44 @@ class HelperUI:
         except tk.TclError:
             pass
         self.input.focus_set()
+
+    def _msg_parent(self):
+        """messagebox 的 parent：主窗收在托盘时给 None，免得提示框也跟着藏起来。"""
+        try:
+            return self.root if self.root.state() != "withdrawn" else None
+        except tk.TclError:
+            return None
+
+    def _pop_dialog(self, win) -> None:
+        """从托盘/后台打开对话框时把窗口真正摆到前台。
+
+        两个坑一起处理：
+        - 主窗收在托盘（withdrawn）时不给对话框挂 transient——部分平台上
+          transient 子窗会跟着 owner 一起隐藏，看起来就是“点了设置/查看日志没反应”；
+        - 新窗口没有焦点，会被全屏播放器压在下面，所以显式 lift + 短暂置顶。
+        """
+        try:
+            if self.root.state() != "withdrawn":
+                win.transient(self.root)
+            else:
+                win.transient()
+        except tk.TclError:
+            pass
+        try:
+            win.deiconify()
+            win.lift()
+            win.attributes("-topmost", True)
+
+            def drop_topmost() -> None:
+                try:
+                    win.attributes("-topmost", False)
+                except tk.TclError:
+                    pass
+
+            win.after(300, drop_topmost)
+            win.focus_force()
+        except tk.TclError:
+            pass
 
     def hide(self) -> None:
         # 有托盘/热键/正在播放时，关窗只是收起；否则退出，避免没有入口
@@ -1003,6 +1092,24 @@ class HelperUI:
             self._on_search()          # 输的是片名：直接站内搜索
             return
         self._start_preview(text)
+
+    def _on_force_reload(self) -> None:
+        """忽略 24h 弹幕缓存，重新拉一次当前这集（0.6.2）。"""
+        preview = self._preview
+        if preview is None:
+            self._set_status("先搜索或选中一集，再强制刷新")
+            return
+        episode = None
+        if self.list_frame.winfo_ismapped():
+            selection = self.episode_list.curselection()
+            if selection:
+                episode = preview.result.episodes[selection[0]]
+        if episode is None and preview.result.cid is None:
+            self._set_status("先在列表里选一集，再强制刷新")
+            return
+        self._set_status("正在强制刷新弹幕（忽略本地缓存）…")
+        self._set_load_state("加载中…", enabled=False)
+        self.app.submit_load(preview, episode, force_refresh=True)
 
     def _on_close(self) -> None:
         try:
@@ -1502,6 +1609,13 @@ class HelperUI:
     def on_search(self, hits) -> None:
         self._post(self._apply_search, hits)
 
+    @staticmethod
+    def _hit_count(hit) -> str:
+        """搜索结果自带的弹幕数：只给 UGC 视频显示；番剧/影视不查也不显示。"""
+        if getattr(hit, "kind", "") != "视频":
+            return ""
+        return human_count(getattr(hit, "danmaku", 0))
+
     def _apply_search(self, hits) -> None:
         self._hits = list(hits or [])
         self._search_pending = False
@@ -1510,7 +1624,7 @@ class HelperUI:
             self.result_tree.delete(iid)
         for i, hit in enumerate(self._hits):
             self.result_tree.insert("", "end", iid=str(i), values=(
-                hit.title, hit.kind, hit.extra))
+                hit.title, hit.kind, hit.extra, self._hit_count(hit)))
         if self._hits:
             first = str(0)
             self.result_tree.selection_set(first)
@@ -1621,7 +1735,7 @@ class HelperUI:
         win.title("弹幕列表")
         self._fit_window(win, 920, 680, 720, 440, key="preview")
         win.configure(bg=PAGE)
-        win.transient(self.root)
+        self._pop_dialog(win)
 
         tk.Label(win, text="弹幕列表", bg=PAGE, fg=TEXT,
                  font=(FONT_UI, 16, "bold")).pack(anchor="w", padx=20, pady=(14, 0))
@@ -1812,7 +1926,7 @@ class HelperUI:
         win.title("弹幕过滤")
         self._fit_window(win, 760, 860, 680, 520, key="filters")
         win.configure(bg=PAGE)
-        win.transient(self.root)
+        self._pop_dialog(win)
         tk.Label(win, text="弹幕过滤", bg=PAGE, fg=TEXT,
                  font=(FONT_UI, 16, "bold")).pack(anchor="w", padx=22, pady=(16, 0))
         tk.Label(win, text="保存后用缓存重算并重投字幕，不需要重新下载弹幕",
@@ -2125,7 +2239,10 @@ class HelperUI:
         win = tk.Toplevel(self.root)
         win.title("设置")
         win.configure(bg=PAGE)
-        win.transient(self.root)
+        self._pop_dialog(win)
+        # 底部固定栏先占位：内容再长也不会把“保存/取消”滚出视野。
+        bottom = tk.Frame(win, bg=PAGE)
+        bottom.pack(side="bottom", fill="x")
         if os.path.isfile(ICON_PATH):
             try:
                 win.iconbitmap(default=ICON_PATH)
@@ -2147,8 +2264,6 @@ class HelperUI:
 
         tk.Label(inner, text="设置", bg=PAGE, fg=TEXT,
                  font=(FONT_UI, 12, "bold")).pack(anchor="w", padx=16, pady=(14, 0))
-        tk.Label(inner, text="改完点保存；热键/端口需要重启助手",
-                 bg=PAGE, fg=MUTED, font=(FONT_UI, 9)).pack(anchor="w", padx=16)
 
         card = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
@@ -2200,6 +2315,18 @@ class HelperUI:
         tk.Checkbutton(card, text="自动搜索（只搜不加载，关掉就纯手动）",
                        variable=auto_search, bg=CARD, activebackground=CARD, fg=TEXT,
                        anchor="w", font=(FONT_UI, 9)).grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
+        row += 1
+        cast_start = tk.BooleanVar(value=cfg.cast_autostart)
+        tk.Checkbutton(card, text="投屏时自动启动助手（关掉后投屏不拉起弹幕坞）",
+                       variable=cast_start, bg=CARD, activebackground=CARD,
+                       fg=TEXT, anchor="w", font=(FONT_UI, 9)).grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
+        row += 1
+        cast_pop = tk.BooleanVar(value=cfg.cast_popup)
+        tk.Checkbutton(card, text="投屏时自动弹出面板（关掉只留小标签，仍会后台搜索）",
+                       variable=cast_pop, bg=CARD, activebackground=CARD,
+                       fg=TEXT, anchor="w", font=(FONT_UI, 9)).grid(
             row=row, column=0, columnspan=2, sticky="w", padx=10, pady=2)
         row += 1
         http_on = tk.BooleanVar(value=cfg.http_enabled)
@@ -2309,6 +2436,8 @@ class HelperUI:
             values["clipboard"] = bool(clip.get())
             values["auto_match"] = bool(auto.get())
             values["auto_search"] = bool(auto_search.get())
+            values["cast_autostart"] = bool(cast_start.get())
+            values["cast_popup"] = bool(cast_pop.get())
             values["autostart"] = bool(autostart_var.get())
             values["cache_dir"] = cache_var.get().strip()
             values["http_enabled"] = bool(http_on.get())
@@ -2318,14 +2447,18 @@ class HelperUI:
             except HelperError as e:
                 messagebox.showerror("保存失败", str(e), parent=win)
                 return
+            self._refresh_tray_menu()   # 设置页改了开关，托盘勾选要同步
             win.destroy()
             messagebox.showinfo("已保存", "\n".join(warnings) or "设置已保存",
-                                parent=self.root)
+                                parent=self._msg_parent())
 
-        footer = tk.Frame(card, bg=CARD)
-        footer.grid(row=row, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
-        self._btn(footer, "取消", win.destroy).pack(side="left")
-        self._btn(footer, "保存", save, primary=True).pack(side="right")
+        tk.Label(bottom, text="改完点保存；热键/端口需要重启助手",
+                 bg=PAGE, fg=MUTED, font=(FONT_UI, 9)).pack(
+            side="left", padx=16, pady=(4, 10))
+        self._btn(bottom, "取消", win.destroy).pack(
+            side="right", padx=(0, 16), pady=(4, 10))
+        self._btn(bottom, "保存", save, primary=True).pack(
+            side="right", padx=(0, 8), pady=(4, 10))
 
         danger = tk.Frame(inner, bg=CARD, highlightthickness=1,
                           highlightbackground=BORDER)
@@ -2392,7 +2525,7 @@ class HelperUI:
         win = tk.Toplevel(self.root)
         win.title("日志")
         win.configure(bg=PAGE)
-        win.transient(self.root)
+        self._pop_dialog(win)
         macast_dir = os.path.dirname(self.app.store.path)
         sources = [
             ("助手日志", self.app.config.log_path),
@@ -2459,12 +2592,15 @@ class HelperUI:
             messagebox.showinfo(
                 "清理缓存",
                 "没有可清理的缓存文件。\n\n配置、屏蔽名单、时间轴偏移都会保留。",
-                parent=self.root)
+                parent=self._msg_parent())
             return
         win = tk.Toplevel(self.root)
         win.title("清理缓存")
-        win.transient(self.root)
-        win.grab_set()
+        self._pop_dialog(win)
+        try:
+            win.grab_set()
+        except tk.TclError:
+            logger.debug("清理缓存窗口 grab 失败", exc_info=True)
         outer = ttk.Frame(win, padding=10)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="选择要清理的文件（Ctrl/Shift 多选；灰色为当前字幕，只清空不删除）：").pack(anchor="w")
@@ -2481,7 +2617,8 @@ class HelperUI:
             tree.heading(name, text=text)
             tree.column(name, width=width, anchor=anchor)
         tree.tag_configure("protected", foreground="#9aa0a6")
-        kinds = {"cast": "投屏", "local": "本地", "log": "日志", "legacy": "旧版"}
+        kinds = {"cast": "投屏", "local": "本地", "dmcache": "弹幕缓存",
+                 "log": "日志", "legacy": "旧版"}
         for e in entries:
             tree.insert("", "end", iid=e["path"],
                         values=(kinds.get(e["kind"], e["kind"]), e["label"],

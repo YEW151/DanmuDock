@@ -35,6 +35,28 @@ class SearchError(Exception):
     """搜索失败，可直接展示给用户。"""
 
 
+def human_count(n) -> str:
+    """弹幕数的人话显示：未知/0 → “—”，≥1 万 → “1.2万”，≥1 亿 → “1.2亿”。"""
+    try:
+        value = int(n)
+    except (TypeError, ValueError):
+        return "—"
+    if value <= 0:
+        return "—"
+    if value >= 100_000_000:
+        return "%.1f亿" % (value / 100_000_000)
+    if value >= 10_000:
+        return "%.1f万" % (value / 10_000)
+    return str(value)
+
+
+def _as_count(value) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 @dataclass
 class SearchHit:
     title: str
@@ -44,6 +66,8 @@ class SearchHit:
     bvid: str = ""
     season_id: int = 0
     ep_count: int = 0
+    # 搜索结果自带的弹幕数（UGC 有；番剧/影视为 0）。只显示，不下载弹幕。
+    danmaku: int = 0
 
     def row(self) -> str:
         tail = "　·　".join(x for x in (self.kind, self.extra) if x)
@@ -118,7 +142,9 @@ def _video_hit(item: dict) -> SearchHit | None:
     return SearchHit(title=title, kind="视频",
                      url="https://www.bilibili.com/video/%s" % bvid,
                      extra="　".join(x for x in bits if x),
-                     bvid=bvid)
+                     bvid=bvid,
+                     danmaku=_as_count(item.get("danmaku")
+                                       or item.get("video_review")))
 
 
 def _media_hit(item: dict, kind: str) -> SearchHit | None:

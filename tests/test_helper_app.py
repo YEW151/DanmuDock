@@ -3,6 +3,7 @@
 全部离线：FakeHttp 用调研 fixture，collector 用假弹幕，不启动真实 HTTP/UI。
 """
 
+import argparse
 import json
 import logging
 import sys
@@ -501,6 +502,13 @@ class AppTest(unittest.TestCase):
         second = self.app.load_match(entry["key"])
         self.assertTrue(second.ok)
         self.assertEqual(second.cid, first.cid)
+        # 0.6.2：同 cid 24h 内命中本地缓存，不再重复请求
+        self.assertEqual(len(self.collector.calls), 1)
+        self.assertTrue(second.cached)
+        self.assertIn("本地缓存", second.note)
+        # 强制刷新才会真正重拉
+        third = self.app.load(self.app.preview("BV1ipyUzoE3m"), force_refresh=True)
+        self.assertFalse(third.cached)
         self.assertEqual(len(self.collector.calls), 2)
 
     def test_clear_cache_removes_derived_keeps_config_and_user_files(self):
@@ -570,6 +578,14 @@ class AppTest(unittest.TestCase):
         snap = entries[Path(self.cfg.last_snapshot_path).name]
         self.assertIn("弹幕快照", snap["label"])
         self.assertFalse(snap["protected"])
+
+    def test_cache_entries_includes_danmaku_cache(self):
+        """0.6.2 弹幕响应缓存要出现在清理清单里，否则“清理缓存”清不掉。"""
+        self.write_state()
+        self.app.load(self.app.preview("BV1ipyUzoE3m"))
+        entries = [e for e in self.app.cache_entries() if e["kind"] == "dmcache"]
+        self.assertTrue(entries)
+        self.assertTrue(all("dmcache" in e["path"] for e in entries))
 
     def test_clear_selected_only_deletes_chosen(self):
         self.write_state()
@@ -890,7 +906,9 @@ class AppTest(unittest.TestCase):
         p2 = self.app.preview("BV1ipyUzoE3m")
         result = self.app.load(p2)
         self.assertEqual(result.events, 1)
-        self.assertEqual(len(self.collector.calls), 2)
+        # 0.6.2：第二次走缓存，屏蔽名单照样按 cid 生效
+        self.assertEqual(len(self.collector.calls), 1)
+        self.assertTrue(result.cached)
         self.assertIn("早", self.ass_path.read_text(encoding="utf-8"))
         self.assertNotIn("晚", self.ass_path.read_text(encoding="utf-8"))
 
@@ -989,6 +1007,15 @@ class AppTest(unittest.TestCase):
         self.assertFalse(saved["clipboard"])
         self.assertEqual(saved["reload_mode"], "off")
         self.assertTrue(any("重启" in w for w in warnings))
+
+    def test_update_settings_cast_switches(self):
+        cfg, _ = self.app.update_settings({"cast_autostart": False,
+                                           "cast_popup": True})
+        self.assertFalse(cfg.cast_autostart)
+        self.assertTrue(cfg.cast_popup)
+        saved = json.loads((self.dir / "bili_helper.json").read_text(encoding="utf-8"))
+        self.assertFalse(saved["cast_autostart"])
+        self.assertTrue(saved["cast_popup"])
 
     def test_update_settings_invalid_hotkey(self):
         with self.assertRaises(HelperError):
@@ -1165,6 +1192,134 @@ class HotkeyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_hotkey(spec)
 
+
+class CastLaunchTest(unittest.TestCase):
+    """投屏拉起 / 自动弹面板：纯逻辑判断，不启动 Tk。"""
+
+    @staticmethod
+    def args(state=None, show=False):
+        return argparse.Namespace(state=state, show=show)
+
+    def test_launch_kind(self):
+        import helper.app as app_module
+        self.assertEqual(app_module.launch_kind(self.args("/x/bili_state.json")),
+                         app_module.CAST_MARKER)
+        self.assertEqual(
+            app_module.launch_kind(self.args("/x/bili_state.json", show=True)),
+            app_module.SHOW_MARKER)
+        self.assertEqual(app_module.launch_kind(self.args()),
+                         app_module.SHOW_MARKER)
+
+    def test_restart_wait_kind_is_show(self):
+        """重启复用 sys.argv 时带着 --state，也不能判成投屏（否则 cast_autostart=false 直接消失）。"""
+        import helper.app as app_module
+        ns = argparse.Namespace(state="/x/bili_state.json", show=False,
+                                restart_wait=True)
+        self.assertEqual(app_module.launch_kind(ns), app_module.SHOW_MARKER)
+        # 重启且 cast_autostart=false：按 show 处理，不会走“直接释放锁退出”的分支
+        ns2 = argparse.Namespace(state=None, show=False, restart_wait=True)
+        self.assertEqual(app_module.launch_kind(ns2), app_module.SHOW_MARKER)
+
+    def test_cast_launch_allowed(self):
+        import helper.app as app_module
+        self.assertTrue(app_module.cast_launch_allowed(Config().normalized()[0]))
+        cfg, _ = Config(cast_autostart=False).normalized()
+        self.assertFalse(app_module.cast_launch_allowed(cfg))
+
+    def test_marker_should_show(self):
+        import helper.app as app_module
+        cfg, _ = Config().normalized()            # cast_popup 默认关
+        self.assertFalse(app_module.marker_should_show(cfg, "cast"))
+        self.assertTrue(app_module.marker_should_show(cfg, "show"))
+        self.assertTrue(app_module.marker_should_show(cfg, ""))
+        on, _ = Config(cast_popup=True).normalized()
+        self.assertTrue(app_module.marker_should_show(on, "cast"))
+
+    def test_request_show_writes_kind(self):
+        import helper.app as app_module
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(setting_dir=tmp)
+            app_module._request_show(cfg, app_module.CAST_MARKER)
+            self.assertEqual(Path(cfg.show_path).read_text(encoding="utf-8"),
+                             app_module.CAST_MARKER)
+            app_module._request_show(cfg)
+            self.assertEqual(Path(cfg.show_path).read_text(encoding="utf-8"),
+                             app_module.SHOW_MARKER)
+
+
+class CacheFallbackTest(unittest.TestCase):
+    """0.6.2 缓存回退：断网（ResolveError）也要能走 30 天回退；降级结果不写缓存。"""
+
+    def setUp(self):
+        from core.config import Config as _Config
+        from helper.app import HelperApp as _HelperApp
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.cfg = _Config(setting_dir=str(self.dir), state_dir=str(self.dir))
+        self.cfg.http_enabled = False
+        self.app = _HelperApp(self.cfg, state_path=str(self.dir / "bili_state.json"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _seed_stale_cache(self, cid, days=10):
+        """写一份 days 天前的缓存（超出 24h TTL、但在 30 天回退窗内）。"""
+        from core import dmcache
+        from core.danmaku import Collected, Danmaku
+        got = Collected([Danmaku(1.5, 1, 25, 0xFFFFFF, "旧弹幕", "9", "u9")], 1, 0)
+        dmcache.write(self.cfg.runtime_dir, cid, None, got)
+        path = Path(dmcache.path_for(self.cfg.runtime_dir, cid, None))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["saved_at"] = payload["saved_at"] - days * 86400
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def test_offline_resolve_error_falls_back_to_stale_cache(self):
+        """真实断网抛 ResolveError；0.6.2 之前只捕 DanmakuError，回退走不到。"""
+        from core.danmaku import Collected, Danmaku
+        from core.resolver import ResolveError
+        self._seed_stale_cache(555)
+
+        def boom(cid, http):
+            raise ResolveError("断网：连不上 api.bilibili.com")
+
+        self.app.collector = boom
+        collected, from_cache, age = self.app._collect_cached(555, None)
+        self.assertTrue(from_cache)
+        self.assertEqual([d.text for d in collected.danmakus], ["旧弹幕"])
+        self.assertGreater(age, 0)
+
+    def test_offline_without_cache_reraises(self):
+        from core.resolver import ResolveError
+        self.app.collector = lambda cid, http: (_ for _ in ()).throw(
+            ResolveError("断网"))
+        with self.assertRaises(ResolveError):
+            self.app._collect_cached(777, None)
+
+    def test_degraded_result_is_not_cached(self):
+        """seg 有失败/坏段时不写 24h 缓存，免得把残缺数据固化一整天。"""
+        from core import dmcache
+        from core.danmaku import Collected, Danmaku
+        degraded = Collected([Danmaku(1.0, 1, 25, 0, "残缺", "1", "u1")], 0, 1,
+                             seg_failed=2, seg_bad=1, seg_errors=["seg 2 HTTP 500"])
+        self.app.collector = lambda cid, http: degraded
+        collected, from_cache, _ = self.app._collect_cached(888, None)
+        self.assertFalse(from_cache)
+        self.assertTrue(collected.seg_degraded)
+        self.assertIsNone(dmcache.read(self.cfg.runtime_dir, 888))
+
+    def test_normal_result_is_cached_and_reused(self):
+        from core import dmcache
+        from core.danmaku import Collected, Danmaku
+        fresh = Collected([Danmaku(1.0, 1, 25, 0, "正常", "2", "u2")], 1, 0)
+        self.app.collector = lambda cid, http: fresh
+        first = self.app._collect_cached(999, None)
+        self.assertFalse(first[1])
+        self.assertIsNotNone(dmcache.read(self.cfg.runtime_dir, 999))
+        calls = []
+        self.app.collector = lambda cid, http: calls.append(cid) or fresh
+        second = self.app._collect_cached(999, None)
+        self.assertTrue(second[1])
+        self.assertEqual(calls, [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@
 | `runtime/ui.json` | 各窗口尺寸/位置记忆 |
 | `bili_helper.lock` | 单实例锁 |
 | `bili_helper.show` | 再次启动助手时写它，已运行实例看到后弹面板并删除 |
+| `runtime/dmcache/<cid>[-pN].json` | 弹幕响应缓存（0.6.2）：24h TTL，`.tmp` + `os.replace` 原子写；坏了/过期当没有 |
 
 ### Macast 目录（插件所有，助手只读）
 
@@ -139,6 +140,8 @@
 | `series` | 按播放目录记住整部剧的集号→cid：`{"<dir>": {"title", "target", "kind", "episodes": [[index, cid, title], ...]}}`，最多 50 部 | {} |
 | `auto_match` | 有精确地址/同剧集号记录时显示“可加载”候选；点加载才请求 | true |
 | `auto_search` | **播放地址变化（换集）**或点悬浮窗时后台自动搜一次并选中候选（只搜不加载，面板隐藏时不弹出）；关掉则完全手动 | true |
+| `cast_autostart` | 投屏（插件带 `--state` 拉起）时是否自动启动助手；关掉后投屏只开播放器，要弹幕时自己从托盘/开始菜单打开 | true |
+| `cast_popup` | 投屏拉起时是否把面板弹到前台；关掉只留右边缘小标签，自动搜索照常在后台跑 | false |
 | `log_level` | 日志级别 | INFO |
 
 时间轴偏移不写进 ASS 生成以外的任何地方：加载时按 `cid` 查 `sync_offsets`，没有记录用 0；界面上 ±1/±5/归零会重写 ASS 并再次 `WM_DROPFILES`，不重新下载弹幕。
@@ -195,3 +198,21 @@
 
 `userscript/danmudock.user.js`：B 站视频/番剧/课程页右下角“投弹幕到 PotPlayer”，POST 当前 `location.href`。
 脚本菜单可设端口（默认 18920）和 token（从小助手“设置”里复制）；token 只存在浏览器脚本存储里。
+
+## 弹幕缓存（0.6.2）
+
+- 位置：`<cache_dir>/dmcache/<cid>.json`，同 cid 的不同分P 是 `<cid>-p<序号>.json`。
+- TTL：24 小时。命中就直接用，不再请求接口。
+- 拉取失败时回退 **30 天内**的过期缓存，并在加载提示里标「弹幕来自本地缓存」。
+- 写盘走 `.tmp` + `os.replace`；读盘任何异常（坏 JSON、schema 不符、字段缺失）都当没缓存，
+  不会把加载流程带崩。
+- 主菜单「强制刷新弹幕（忽略缓存）」等同 `App.load(..., force_refresh=True)`。
+
+## 环境自检（0.6.2）
+
+`DanmuDock.exe --doctor` 只读诊断下面这些（会确保数据/日志目录存在），逐项给修复提示，并把报告写到
+`<logs_dir>/doctor-report.txt`：
+
+Macast 设置可解析 → `Macast_Renderer` 是否为 `DanmuDock` → 渲染器文件是否存在（含 md5）
+→ PotPlayer 路径 → 助手进程与锁文件 → 本地 HTTP（token/端口占用/`/api/health`）→ 弹幕缓存概况。
+退出码：有 FAIL 返回 1，否则 0。脚本/CI 加 `--no-gui` 关掉打包版的弹窗（非交互会话里模态框会挂住进程）。

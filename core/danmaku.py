@@ -41,6 +41,14 @@ class Collected:
     danmakus: list[Danmaku] = field(default_factory=list)
     xml_count: int = 0
     seg_count: int = 0
+    # seg 分段容错：失败/坏段计数与明细（不阻断主流程，供日志与诊断用）
+    seg_failed: int = 0
+    seg_bad: int = 0
+    seg_errors: list[str] = field(default_factory=list)
+
+    @property
+    def seg_degraded(self) -> bool:
+        return bool(self.seg_failed or self.seg_bad)
 
 
 def _decompress(raw: bytes) -> bytes:
@@ -174,20 +182,92 @@ def parse_seg(data: bytes) -> list[Danmaku]:
     return out
 
 
-def fetch_seg(cid: int, http: HttpClient, max_segments: int = 400) -> list[Danmaku]:
-    """从 segment_index=1 开始拉，遇 304（越界）或空段停止。"""
+SEG_MAX_EMPTY_STREAK = 5   # 连续这么多段**成功但没新弹幕**，才认为确实到底了
+SEG_MAX_FAIL_STREAK = 10   # 连续这么多段请求/解析失败才放弃（不与空段共用阈值）
+SEG_RETRY = 1               # 单段失败重试次数（含首次共 SEG_RETRY + 1 次请求）
+
+
+@dataclass
+class SegReport:
+    """seg 拉取过程记录；只用于日志/诊断，不改变主流程返回值。"""
+
+    segments_ok: int = 0
+    segments_failed: int = 0    # 网络失败 / 非 200
+    segments_bad: int = 0       # 解析失败（截断、乱序、风控 JSON）
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def degraded(self) -> bool:
+        return bool(self.segments_failed or self.segments_bad)
+
+
+def _seg_request(http: HttpClient, url: str, retry: int = SEG_RETRY):
+    """单段请求：网络异常与非 200/304 都重试一次，仍失败抛 DanmakuError。"""
+    last: object = "unknown"
+    for _ in range(retry + 1):
+        try:
+            resp = http.request("GET", url)
+        except Exception as e:                      # 连接重置/超时都算这一段失败
+            last = e
+            continue
+        if resp.status in (200, 304):
+            return resp
+        last = "HTTP %d" % resp.status
+    raise DanmakuError("seg 请求失败：%s（%s）" % (url, last))
+
+
+def fetch_seg(cid: int, http: HttpClient, max_segments: int = 400,
+              report: SegReport | None = None) -> list[Danmaku]:
+    """分段拉 seg.so，坏段跳过而不是整体崩掉。
+
+    与 0.6.1 的差别（0.6.2「坏数据不崩」）：
+    - 304 仍然等于正常到底；
+    - 单段请求失败先重试，仍失败就**跳过这一段继续**，已拉到的部分保留；
+    - 单段解析失败（截断/乱序/风控 JSON）同样跳过，不抛给上层；
+    - **连续 ``SEG_MAX_EMPTY_STREAK`` 段成功但没新弹幕**才停（偶发空段不提前收尾）；
+    - 连续 ``SEG_MAX_FAIL_STREAK`` 段请求/解析失败才放弃——失败段单独计数，
+      不会因为几段网络抖动就把整次拉取判成“到底了”；
+    - 全程去重（同一 dmid 只留第一次出现），乱序也能合并。
+    """
+    rep = report if report is not None else SegReport()
     out: list[Danmaku] = []
+    seen: set[str] = set()
+    empty_streak = 0
+    fail_streak = 0
     for idx in range(1, max_segments + 1):
         url = SEG_URL % (cid, idx)
-        resp = http.request("GET", url)
+        try:
+            resp = _seg_request(http, url)
+        except DanmakuError as e:
+            rep.segments_failed += 1
+            rep.errors.append(str(e))
+            fail_streak += 1          # 失败段单独计数：不占用“空段”额度
+            if fail_streak >= SEG_MAX_FAIL_STREAK:
+                break
+            continue
         if resp.status == 304:
             break
-        if resp.status != 200:
-            raise DanmakuError("seg %d 请求失败 HTTP %d：%s" % (idx, resp.status, url))
-        items = parse_seg(resp.body)
-        if not items:
-            break
-        out.extend(items)
+        try:
+            items = parse_seg(resp.body)
+        except DanmakuError as e:
+            rep.segments_bad += 1
+            rep.errors.append("seg %d 解析失败：%s" % (idx, e))
+            fail_streak += 1
+            if fail_streak >= SEG_MAX_FAIL_STREAK:
+                break
+            continue
+        rep.segments_ok += 1
+        fail_streak = 0
+        fresh = [d for d in items if _key(d) not in seen]
+        if not fresh:
+            empty_streak += 1
+            if empty_streak >= SEG_MAX_EMPTY_STREAK:
+                break
+            continue
+        empty_streak = 0
+        for d in fresh:
+            seen.add(_key(d))
+        out.extend(fresh)
     return out
 
 
@@ -207,10 +287,16 @@ def merge(xml_items: list[Danmaku], seg_items: list[Danmaku]) -> list[Danmaku]:
     return sorted(seen.values(), key=lambda d: (d.time, d.dmid))
 
 
-def collect(cid: int, http: HttpClient, with_seg: bool = True) -> Collected:
-    """XML 为主、seg 补充；两边都空才抛错。"""
+def collect(cid: int, http: HttpClient, with_seg: bool = True,
+            report: SegReport | None = None) -> Collected:
+    """XML 为主、seg 补充；两边都空才抛错。
+
+    seg 侧的部分失败不会让整次加载失败（0.6.2）：能拉到多少用多少，
+    失败明细进 ``Collected.seg_*``，上层写日志并照常出弹幕。
+    """
     xml_items: list[Danmaku] = []
     seg_items: list[Danmaku] = []
+    rep = report if report is not None else SegReport()
     err: Exception | None = None
     try:
         xml_items = fetch_xml(cid, http)
@@ -218,9 +304,10 @@ def collect(cid: int, http: HttpClient, with_seg: bool = True) -> Collected:
         err = e
     if with_seg:
         try:
-            seg_items = fetch_seg(cid, http)
+            seg_items = fetch_seg(cid, http, report=rep)
         except DanmakuError as e:
             err = err or e
     if not xml_items and not seg_items and err:
         raise err
-    return Collected(merge(xml_items, seg_items), len(xml_items), len(seg_items))
+    return Collected(merge(xml_items, seg_items), len(xml_items), len(seg_items),
+                     rep.segments_failed, rep.segments_bad, list(rep.errors))

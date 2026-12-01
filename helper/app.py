@@ -26,6 +26,7 @@ from typing import Callable
 from core.ass import AssOptions, build_ass, empty_ass
 from core.config import (SYNC_OFFSET_LIMIT, Config, atomic_write_text,
                          load_config)
+from core import dmcache
 from core.danmaku import Collected, Danmaku, DanmakuError, collect
 from core.filter import (FilterRules, apply_filter, clean_lines, compile_rules,
                          rules_from_config)
@@ -39,6 +40,10 @@ from .bridge import ClipboardWatcher, LocalBridge
 from .state import MediaState, StateStore
 
 logger = logging.getLogger("bili.helper.app")
+
+# 单实例“弹面板”标记的两种来源：用户点开 / 投屏插件拉起。
+CAST_MARKER = "cast"
+SHOW_MARKER = "show"
 
 
 class HelperError(Exception):
@@ -76,6 +81,8 @@ class LoadResult:
     warning: str = ""
     reloaded: bool = False
     filtered: int = 0
+    cached: bool = False          # 本次弹幕是否来自本地缓存（0.6.2）
+    cache_age: float = 0.0        # 缓存写入时间戳，配合 dmcache.age_note 显示
 
 
 class Listener:
@@ -508,8 +515,9 @@ class HelperApp:
             return
         self._notify("on_preview", preview)
 
-    def submit_load(self, preview: Preview, episode=None) -> None:
-        self._spawn(self._load_job, preview, episode)
+    def submit_load(self, preview: Preview, episode=None,
+                    force_refresh: bool = False) -> None:
+        self._spawn(self._load_job, preview, episode, force_refresh)
 
     def submit_load_match(self, key: str) -> None:
         self._spawn(self._load_match_job, key)
@@ -517,9 +525,9 @@ class HelperApp:
     def submit_load_auto(self, entry: dict) -> None:
         self._spawn(self._load_auto_job, entry)
 
-    def _load_job(self, preview: Preview, episode) -> None:
+    def _load_job(self, preview: Preview, episode, force_refresh: bool = False) -> None:
         try:
-            result = self.load(preview, episode)
+            result = self.load(preview, episode, force_refresh)
         except Exception as e:
             self._notify("on_error", str(e))
             return
@@ -769,7 +777,49 @@ class HelperApp:
         self._locals_cache = out
         return out
 
-    def load(self, preview: Preview, episode=None) -> LoadResult:
+    def _collect_cached(self, cid: int, part, force_refresh: bool = False):
+        """拉弹幕：优先 24h 缓存；网络失败时回退过期缓存（断网也能出弹幕）。
+
+        返回 ``(collected, from_cache, cache_age)``。
+        """
+        cache_dir = self.config.runtime_dir
+        if not force_refresh:
+            hit = dmcache.read(cache_dir, cid, part)
+            if hit is not None:
+                got, saved_at = hit
+                logger.info("弹幕缓存命中：cid=%s part=%s %d 条（%s）",
+                            cid, part, len(got.danmakus),
+                            dmcache.age_note(saved_at))
+                return got, True, saved_at
+        try:
+            collected = self.collector(cid, self.http)
+        except (DanmakuError, ResolveError) as e:
+            # 真实断网抛的是 ResolveError（core/resolver.py），只捕 DanmakuError
+            # 会让 30 天回退永远走不到。
+            hit = dmcache.read(cache_dir, cid, part, ttl=dmcache.STALE_TTL)
+            if hit is not None:
+                got, saved_at = hit
+                logger.warning("拉取失败（%s），回退过期缓存：cid=%s（%s）",
+                               e, cid, dmcache.age_note(saved_at))
+                return got, True, saved_at
+            raise
+        degraded = bool(getattr(collected, "seg_degraded", False))
+        if degraded:
+            # 降级结果不进 24h 缓存：seg 失败/坏段属于“这次网络不好”的现场，
+            # 固化进缓存会让后面 24 小时都只能用残缺数据。
+            logger.warning("seg 降级（失败 %d 段、坏段 %d 段），本次不写缓存；"
+                           "首个原因：%s", collected.seg_failed, collected.seg_bad,
+                           (collected.seg_errors or [""])[0])
+        elif collected.danmakus:
+            try:
+                path = dmcache.write(cache_dir, cid, part, collected)
+                logger.info("弹幕已写入缓存：%s", path)
+            except OSError as e:
+                logger.warning("写弹幕缓存失败（不影响本次加载）：%s", e)
+        return collected, False, 0.0
+
+    def load(self, preview: Preview, episode=None,
+             force_refresh: bool = False) -> LoadResult:
         res = preview.result
         if episode is None and res.cid is None:
             if len(res.episodes) == 1:
@@ -789,9 +839,12 @@ class HelperApp:
         elif res.kind == "ugc" and res.page > 1:
             title = "%s P%d" % (title, res.page)
 
+        part = (getattr(episode, "index", 0) or getattr(res, "page", 0)
+                or None)
         try:
-            collected = self.collector(cid, self.http)
-        except DanmakuError as e:
+            collected, from_cache, cache_age = self._collect_cached(
+                cid, part, force_refresh)
+        except (DanmakuError, ResolveError) as e:
             raise HelperError("拉取弹幕失败：%s" % e) from None
 
         self._last_danmakus = collected.danmakus
@@ -817,6 +870,11 @@ class HelperApp:
         else:
             note = ("已写入 %s；自动重载失败（PotPlayer 未运行/窗口不可用），"
                     "请重开视频或按 Ctrl+Alt+Y" % ass_path)
+        if from_cache:
+            note += "；弹幕来自本地缓存（%s）" % dmcache.age_note(cache_age)
+        if getattr(collected, "seg_degraded", False):
+            note += "；seg 有 %d 段失败、%d 段坏数据，已用剩余部分" % (
+                collected.seg_failed, collected.seg_bad)
         if self._sync_offset:
             note += "；时间轴 %+.1fs" % self._sync_offset
         note += "；过滤：%s" % self.filter_summary(cid)
@@ -837,7 +895,8 @@ class HelperApp:
                           xml_count=collected.xml_count, seg_count=collected.seg_count,
                           total=len(collected.danmakus), events=events,
                           ass_path=ass_path, note=note, warning=warning,
-                          reloaded=reloaded, filtered=dropped)
+                          reloaded=reloaded, filtered=dropped,
+                          cached=from_cache, cache_age=cache_age)
 
     # ---- 时间轴微调 ----------------------------------------------------
     def _local_pid(self) -> str:
@@ -1475,7 +1534,11 @@ class HelperApp:
             for name in os.listdir(legacy):
                 if re.fullmatch(r"\d+\.ass", name):  # 只列旧版自己生成的
                     add(os.path.join(legacy, name), "legacy", "旧版归档")
-        order = {"cast": 0, "local": 1, "log": 2, "legacy": 3}
+        # 0.6.2 弹幕响应缓存（core/dmcache.py）：列出来、可删，不保护
+        for item in dmcache.entries(runtime):
+            add(item.get("path", ""), "dmcache",
+                "弹幕缓存 · %s" % item.get("name", ""))
+        order = {"cast": 0, "local": 1, "dmcache": 2, "log": 3, "legacy": 4}
         entries.sort(key=lambda e: (order.get(e["kind"], 9), -e["mtime"]))
         return entries
 
@@ -1644,7 +1707,8 @@ class HelperApp:
     # ---- 设置 ----------------------------------------------------------
     SETTING_KEYS = ("potplayer_path", "width", "height", "font_name", "font_scale",
                     "speed", "opacity", "hotkey", "clipboard", "auto_match",
-                    "auto_search", "autostart", "auto_update", "cache_dir",
+                    "auto_search", "cast_autostart", "cast_popup", "autostart",
+                    "auto_update", "cache_dir",
                     "bottom_reserve", "line_height", "max_on_screen", "max_lanes",
                     "http_enabled", "http_port", "reload_mode", "log_level",
                     "fab_offset")
@@ -1946,19 +2010,52 @@ def build_parser() -> argparse.ArgumentParser:
                     help="启动后直接显示面板（手动打开时用）")
     ap.add_argument("--minimized", action="store_true",
                     help="启动后只留托盘，不弹面板（开机自启用）")
+    ap.add_argument("--doctor", action="store_true",
+                    help="只做环境自检并退出（Macast/渲染器/PotPlayer/本地 HTTP/日志）")
+    ap.add_argument("--no-gui", action="store_true",
+                    help="配合 --doctor：不弹窗，只打印/写报告（CI、脚本用）")
     ap.add_argument("--restart-wait", action="store_true",
                     help=argparse.SUPPRESS)
     return ap
 
 
-def _request_show(config) -> None:
-    """已有实例在跑：留个标记，让它把面板弹出来。"""
+def _request_show(config, kind: str = SHOW_MARKER) -> None:
+    """已有实例在跑：留个标记，让它把面板弹出来。
+
+    ``kind`` 说明这次是“用户手动打开”（show）还是“投屏拉起”（cast）：
+    后者只有在 ``cast_popup=true`` 时才会真的弹面板。
+    """
     try:
         with open(config.show_path, "w", encoding="utf-8") as f:
-            f.write(str(os.getpid()))
+            f.write(kind)
     except OSError:
         logging.getLogger("bili.helper.app").warning(
             "写“显示面板”标记失败：%s", config.show_path)
+
+
+def launch_kind(args) -> str:
+    """判断这次启动是谁拉起的：带 ``--state`` 且不是用户点开 → 投屏。
+
+    ``--restart-wait`` 是助手自己重启：``restart()`` 会复用 ``sys.argv``，投屏
+    拉起的那次带 ``--state``，若继续按投屏判断，``cast_autostart=false`` 时新进程
+    会直接释放锁退出，表现成“点了重启助手就没了”。重启是用户主动动作，
+    一律按手动显示处理。
+    """
+    if getattr(args, "restart_wait", False):
+        return SHOW_MARKER
+    return CAST_MARKER if (args.state and not args.show) else SHOW_MARKER
+
+
+def cast_launch_allowed(config) -> bool:
+    """``cast_autostart``：关掉后投屏不再拉起助手。"""
+    return bool(getattr(config, "cast_autostart", True))
+
+
+def marker_should_show(config, kind: str) -> bool:
+    """``cast_popup``：投屏拉起时是否真的弹面板（关掉只留托盘/小标签）。"""
+    if (kind or SHOW_MARKER).strip() != CAST_MARKER:
+        return True
+    return bool(getattr(config, "cast_popup", False))
 
 
 def main(argv=None) -> int:
@@ -1979,6 +2076,9 @@ def main(argv=None) -> int:
     log.info("启动小助手 v%s；state=%s", __version__, state_path)
     for warning in warnings:
         log.warning("%s", warning)
+    if args.doctor:
+        from .doctor import main as doctor_main
+        return doctor_main(config, warnings, gui=not args.no_gui)
 
     try:
         from .autostart import ensure_autostart
@@ -1991,9 +2091,15 @@ def main(argv=None) -> int:
     if args.restart_wait:
         log.info("重启接管：等待旧进程释放单实例锁")
         time.sleep(1.5)
+    kind = launch_kind(args)
     if not instance.acquire():
-        log.info("已有小助手在运行，请求它显示面板")
-        _request_show(config)
+        log.info("已有小助手在运行，请求它%s", "处理投屏" if kind == CAST_MARKER
+                 else "显示面板")
+        _request_show(config, kind)
+        return 0
+    if kind == CAST_MARKER and not cast_launch_allowed(config):
+        log.info("投屏自动启动已关闭（cast_autostart=false），本次不启动助手")
+        instance.release()
         return 0
 
     app = HelperApp(config, state_path=state_path)
@@ -2001,7 +2107,11 @@ def main(argv=None) -> int:
     app.start()
     try:
         from .ui import HelperUI
-        ui = HelperUI(app, start_visible=args.show, start_hidden=args.minimized)
+        # 投屏拉起时只有 cast_popup=true 才直接弹面板；否则只留小标签。
+        start_visible = bool(args.show or (kind == CAST_MARKER
+                                           and config.cast_popup))
+        ui = HelperUI(app, start_visible=start_visible,
+                      start_hidden=args.minimized)
         app.set_listener(ui)
         ui.run()
     except Exception:

@@ -400,6 +400,8 @@ class Config:
     series: dict[str, dict] = field(default_factory=dict)
     auto_match: bool = True
     auto_search: bool = True
+    cast_autostart: bool = True
+    cast_popup: bool = False
     autostart: bool = False
     auto_update: bool = False
     state_dir: str = ""
@@ -532,6 +534,10 @@ class Config:
         out.series = _as_series(self.series, warnings)
         out.auto_match = _as_bool(self.auto_match, True, "auto_match", warnings)
         out.auto_search = _as_bool(self.auto_search, True, "auto_search", warnings)
+        out.cast_autostart = _as_bool(self.cast_autostart, True,
+                                      "cast_autostart", warnings)
+        out.cast_popup = _as_bool(self.cast_popup, False,
+                                  "cast_popup", warnings)
         out.autostart = _as_bool(self.autostart, False, "autostart", warnings)
         out.auto_update = _as_bool(self.auto_update, False, "auto_update",
                                    warnings)

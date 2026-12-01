@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from core.search import (  # noqa: E402
-    SearchError, clean_title, search_bilibili, suggest_titles,
-    web_search_url,
+    SearchError, _media_hit, _video_hit, clean_title, human_count,
+    search_bilibili, suggest_titles, web_search_url,
 )
 
 FIX = ROOT / "tests" / "fixtures" / "search"
@@ -165,3 +165,35 @@ class WebSearchUrlTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DanmakuCountTest(unittest.TestCase):
+    """搜索结果自带弹幕数：只解析/显示，不发额外请求。"""
+
+    def test_video_hit_reads_danmaku(self):
+        hit = _video_hit({"bvid": "BV1xx411c7mD", "title": "<em>标题</em>",
+                          "duration": "10:00", "author": "UP", "danmaku": 272})
+        self.assertEqual(hit.danmaku, 272)
+        self.assertEqual(hit.extra, "10:00\u3000UP")
+
+    def test_video_hit_falls_back_to_video_review(self):
+        hit = _video_hit({"bvid": "BV1xx", "title": "t", "video_review": "1234"})
+        self.assertEqual(hit.danmaku, 1234)
+
+    def test_video_hit_bad_count_is_zero(self):
+        for value in ("abc", None, -5, [1], {"x": 1}):
+            hit = _video_hit({"bvid": "BV1xx", "title": "t", "danmaku": value})
+            self.assertEqual(hit.danmaku, 0, value)
+
+    def test_media_hit_has_no_count(self):
+        hit = _media_hit({"season_id": 324706, "title": "番", "ep_size": 12}, "番剧")
+        self.assertEqual(hit.danmaku, 0)
+
+    def test_human_count(self):
+        self.assertEqual(human_count(0), "—")
+        self.assertEqual(human_count(860), "860")
+        self.assertEqual(human_count(9999), "9999")
+        self.assertEqual(human_count(10000), "1.0万")
+        self.assertEqual(human_count(123456), "12.3万")
+        self.assertEqual(human_count(100_000_000), "1.0亿")
+        self.assertEqual(human_count(None), "—")

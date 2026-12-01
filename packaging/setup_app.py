@@ -5,7 +5,7 @@ install.ps1（备份旧文件、复制助手/渲染器、切 Macast Renderer、�
 再把 uninstall.bat/uninstall.ps1 复制到 %LOCALAPPDATA%\\DanmuDock 供以后卸载。
 
 构建：packaging/build-setup.ps1
-自检：DanmuDock-0.6.1-setup.exe --dry-run（只解压校验，退出码 0）
+自检：DanmuDock-0.6.2-setup.exe --dry-run（只解压校验，退出码 0）
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import tempfile
 import threading
 import zipfile
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 PAYLOAD = "DanmuDock-%s-win64.zip" % VERSION
 CREATE_NO_WINDOW = 0x08000000
 

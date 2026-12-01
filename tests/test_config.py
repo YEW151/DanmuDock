@@ -304,6 +304,18 @@ class FilterConfigTest(unittest.TestCase):
         self.assertFalse(cfg.auto_search)
         self.assertIn("auto_search", cfg.to_dict())
 
+    def test_cast_switches(self):
+        cfg, _ = Config().normalized()
+        self.assertTrue(cfg.cast_autostart)       # 默认随投屏启动
+        self.assertFalse(cfg.cast_popup)          # 默认不抢前台
+        cfg, warnings = Config(cast_autostart="no").normalized()
+        self.assertTrue(cfg.cast_autostart)       # 坏类型回落默认值
+        self.assertTrue(any("cast_autostart" in w for w in warnings))
+        data = cfg.to_dict()
+        self.assertIn("cast_autostart", data)
+        self.assertIn("cast_popup", data)
+        self.assertFalse(Config.from_dict(data).normalized()[0].cast_popup)
+
     def test_max_on_screen(self):
         cfg, _ = Config(max_on_screen=40).normalized()
         self.assertEqual(cfg.max_on_screen, 40)

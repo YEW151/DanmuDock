@@ -39,13 +39,53 @@ jobs:
       - name: Package zip
         shell: pwsh
         run: ./packaging/package.ps1
+      # 0.6.2：setup 安装包也在 CI 里构建，Release 不再手工补文件
+      - name: Build setup installer
+        shell: pwsh
+        run: ./packaging/build-setup.ps1
+      - name: Smoke test --doctor
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist\DanmuDock\DanmuDock.exe").Path
+          # 打包版是 windowed exe：`&` 拿不到退出码，也不保证它写完报告就返回；
+          # 用 --no-gui 关掉模态弹窗（非交互会话没人点），再显式等待并设超时。
+          $env:DANMUDOCK_DOCTOR_NO_GUI = '1'   # 双保险：即使 --no-gui 丢了也不弹窗
+          $proc = Start-Process -FilePath $exe -ArgumentList '--doctor','--no-gui' -PassThru
+          if (-not $proc.WaitForExit(120000)) {
+            try { $proc.Kill() } catch {}
+            throw "doctor 超过 120s 未退出"
+          }
+          # 干净 CI 上没有 Macast/PotPlayer，FAIL 与退出码 1 属预期；
+          # 这里只验证“能跑完 + 写出报告”，不因环境缺失而失败。
+          Write-Host "doctor exit code: $($proc.ExitCode)"
+          $report = Join-Path $env:LOCALAPPDATA "DanmuDock\logs\doctor-report.txt"
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $report); $i++) { Start-Sleep -Milliseconds 500 }
+          if (-not (Test-Path $report)) { throw "doctor 没有写出报告：$report" }
+          Get-Content $report
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem release -File | Where-Object { $_.Extension -in ".zip", ".exe" } | Sort-Object Name
+          if (-not $files) { throw "release 目录没有产物" }
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "{0}  {1}" -f $h, $f.Name
+          }
+          $lines | Set-Content -Path release/SHA256SUMS.txt -Encoding ascii
+          Get-Content release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: DanmuDock-win64
-          path: release/*.zip
+          path: |
+            release/*.zip
+            release/*-setup.exe
+            release/SHA256SUMS.txt
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: release/*.zip
+          files: |
+            release/*.zip
+            release/*-setup.exe
+            release/SHA256SUMS.txt
           generate_release_notes: true

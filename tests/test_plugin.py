@@ -307,6 +307,9 @@ class PluginTest(unittest.TestCase):
 
     def test_missing_potplayer(self):
         self.setting.store["PotPlayerPath"] = ""
+        # 装了 PotPlayer 的机器上，注册表 / 默认路径会真的找到它，这条用例就会
+        # 误判。把查找结果钉成 None：这里验的是「找不到时」的行为，不是本机装没装。
+        self.mod.get_potplayer_path = lambda: None
         self.r.set_media_url("http://x/v.mkv")
         self.wait_state("error")
         self.assertEqual(self.sub.calls, [])
