@@ -1827,7 +1827,7 @@ class HelperApp:
                     "auto_update", "cache_dir",
                     "bottom_reserve", "line_height", "max_on_screen", "max_lanes",
                     "http_enabled", "http_port", "reload_mode", "log_level",
-                    "fab_offset")
+                    "fab_offset", "theme")
 
     def update_settings(self, values: dict) -> tuple[Config, list[str]]:
         if "hotkey" in values:
@@ -2364,6 +2364,9 @@ def main(argv=None) -> int:
         log.info("投屏自动启动已关闭（cast_autostart=false），本次不启动助手")
         instance.release()
         return 0
+
+    from . import tokens
+    config.theme = tokens.apply_theme(config.theme)   # 必须在 import ui 之前
 
     app = HelperApp(config, state_path=state_path)
     app.instance = instance

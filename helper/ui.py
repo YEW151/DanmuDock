@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import queue
+import sys
 import re
 import subprocess
 import threading
@@ -30,13 +31,15 @@ from .fab_place import place_edge_tab
 from .local_media import search_keyword
 from .ui_texts import idle_texts
 # 颜色 / 字号 / 间距 / 字体族只有一处来源：helper/tokens.py
-from .tokens import (ACCENT, ACCENT_DARK, BORDER, CARD, DANGER, DISABLED,
-                     FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DIALOG,
+from .tokens import (ACCENT, ACCENT_DARK, BORDER, BORDER_STRONG, BUTTON_BG,
+                     BUTTON_BG_ACTIVE, CARD, DANGER,
+                     DISABLED, FONT_BODY, FONT_CAPTION, FONT_CODE, FONT_DIALOG,
                      FONT_DISPLAY, FONT_MONO, FONT_TITLE, FONT_UI, HOVER,
                      MUTED, PAGE, SELECT, SPACE_L, SPACE_M, SPACE_S, SPACE_XL,
                      SPACE_XS, SPACE_XXL, STATUS_BG, SURFACE, TEXT, TEXT_ALT,
                      WARN)
 from .tokens import OK as OK_COLOR  # noqa: E402 - 旧名沿用，语义同 tokens.OK
+from .tokens import THEME_LABELS, theme_accent  # noqa: E402 - 仅设置页外观分类用
 from .update import CHANGELOG_URL, RELEASES_URL, REPO_URL, UpdateInfo
 from .win_reload import foreground_pid, window_rect_for_pid
 
@@ -54,6 +57,10 @@ SEGMENTS = ("results", "episodes")
 SEGMENT_LABELS = {"results": "搜索结果", "episodes": "选集"}
 PANEL_ROWS = ("标题", "来源", "条数", "段状态", "缓存")
 PANEL_DETAIL_W = 368      # 右栏固定宽度（设计像素）：320 换行宽 + 两侧留白
+# 弹窗里该参与 Tab 焦点链的控件类：显式 takefocus=True，别指望平台默认值
+TAB_CLASSES = ("Entry", "TEntry", "TCombobox", "Combobox", "Button", "TButton",
+               "Checkbutton", "TCheckbutton", "Radiobutton", "TRadiobutton",
+               "Treeview", "Listbox", "Text", "TNotebook")
 
 _DPI_READY = False
 
@@ -350,6 +357,54 @@ class HelperUI:
                   background=[("selected", SELECT)],
                   foreground=[("selected", TEXT)])
         style.layout("Results.Treeview", [("Results.Treeview.treearea", {"sticky": "nswe"})])
+        style.configure("TScrollbar", background=STATUS_BG, troughcolor=PAGE,
+                        bordercolor=BORDER, arrowcolor=TEXT_ALT,
+                        lightcolor=STATUS_BG, darkcolor=BORDER_STRONG)
+
+    def _apply_theme_live(self, name: str) -> None:
+        """立即换色：改 tokens/ui 的调色板常量，再走一遍现有控件树改色。
+
+        不重建界面——重建会丢搜索结果的滚动位置和选中行，也更容易出岔子。
+        """
+        from . import tokens
+        module = sys.modules[__name__]
+        old = {key: getattr(module, key) for key in tokens._PALETTE_KEYS}
+        tokens.apply_theme(name)
+        new = {key: getattr(tokens, key) for key in tokens._PALETTE_KEYS}
+        mapping = {}
+        for key in tokens._PALETTE_KEYS:
+            if old[key].lower() != new[key].lower():
+                mapping[old[key].lower()] = new[key]
+        for key in tokens._PALETTE_KEYS:
+            setattr(module, key, new[key])
+        if mapping:
+            self._recolor_tree(self.root, mapping)
+        self._setup_style()
+
+    @staticmethod
+    def _recolor_tree(widget, mapping) -> None:
+        if getattr(widget, "_theme_swatch", False):
+            return
+        for option in ("bg", "fg", "activebackground", "activeforeground",
+                       "highlightbackground", "highlightcolor", "selectcolor",
+                       "insertbackground", "disabledforeground"):
+            try:
+                current = str(widget.cget(option)).lower()
+            except tk.TclError:
+                continue
+            target = mapping.get(current)
+            if not target:
+                continue
+            try:
+                widget.configure(**{option: target})
+            except tk.TclError:
+                pass
+        try:
+            children = widget.winfo_children()
+        except tk.TclError:
+            return
+        for child in children:
+            HelperUI._recolor_tree(child, mapping)
 
     def _build_window(self) -> None:
         self.root.configure(bg=PAGE)
@@ -407,6 +462,7 @@ class HelperUI:
 
         # ---- 左：当前播放 ----
         card = self._card(left)
+        self.play_card = card
         tk.Label(card, text="当前播放", bg=CARD, fg=MUTED,
                  font=(FONT_UI, FONT_CAPTION)).pack(anchor="w", padx=SPACE_L, pady=(SPACE_M, 0))
         self.target_frame = tk.Frame(card, bg=CARD)
@@ -465,7 +521,7 @@ class HelperUI:
                               highlightthickness=1, highlightbackground=BORDER,
                               highlightcolor=ACCENT)
         self.input.pack(side="left", fill="x", expand=True, ipady=SPACE_S)
-        self.input.bind("<Return>", lambda e: self._on_search())
+        self._bind_key(self.input, "search", self._on_search)
         self.search_btn = self._btn(row, "搜索", self._on_search, primary=True)
         self.search_btn.configure(font=(FONT_UI, FONT_TITLE, "bold"), padx=SPACE_XXL, pady=SPACE_S)
         self.search_btn.pack(side="right", padx=(SPACE_S, 0))
@@ -477,9 +533,14 @@ class HelperUI:
         self.paste_btn.pack(side="right", padx=(SPACE_S, 0))
 
         self.info_var = tk.StringVar(value="")
-        tk.Label(card, textvariable=self.info_var, bg=CARD, fg=TEXT_ALT,
-                 anchor="w", wraplength=_px(520), justify="left",
-                 font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
+        self.info_label = tk.Label(card, textvariable=self.info_var, bg=CARD, fg=TEXT_ALT,
+                                   anchor="w", wraplength=_px(520), justify="left",
+                                   font=(FONT_UI, FONT_CAPTION))
+        self.info_label.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, 0))
+        # 信息行与分段区之间的分隔线：没有它，摘要和表格像连在一起
+        tk.Frame(card, bg=BORDER, height=1).pack(fill="x", pady=(SPACE_S, 0))
+        # 内联提示条：挂在左栏顶部（header 与 body 之间），默认不显示，4 秒自动收起
+        self.notice_holder = tk.Frame(left, bg=PAGE)
 
         # 分段控件（常驻）：结果表格与选集两块都建好，切换不销毁不重建
         self.seg_bar = tk.Frame(card, bg=CARD)
@@ -494,6 +555,8 @@ class HelperUI:
                              pady=SPACE_XS, highlightthickness=0)
             button.pack(side="left", padx=(0, SPACE_S))
             self.seg_buttons[name] = button
+        # 分段条下沿：tab 条与内容区之间的界线
+        tk.Frame(card, bg=BORDER, height=1).pack(fill="x", pady=(SPACE_S, 0))
 
         # 结果表格
         self.result_frame = tk.Frame(card, bg=CARD)
@@ -516,6 +579,12 @@ class HelperUI:
         rscroll.pack(side="right", fill="y")
         self.result_tree.bind("<Double-Button-1>", self._on_pick_result)
         self.result_tree.bind("<Return>", self._on_pick_result)
+        # 空状态盖在表格中间：有没有结果显示由 _refresh_empty_states 统一管
+        self.results_empty = tk.Label(self.result_frame,
+                                      text=widgets.empty_text("results"),
+                                      bg=CARD, fg=MUTED, justify="left",
+                                      wraplength=_px(300),
+                                      font=(FONT_UI, FONT_BODY))
 
         # 选集
         self.list_frame = tk.Frame(card, bg=CARD)
@@ -533,10 +602,16 @@ class HelperUI:
         self.episode_list.pack(side="left", fill="both", expand=True)
         escroll.pack(side="right", fill="y")
         self.episode_list.bind("<Double-Button-1>", lambda e: self._on_load())
+        self.episodes_empty = tk.Label(self.list_frame,
+                                       text=widgets.empty_text("episodes"),
+                                       bg=CARD, fg=MUTED, justify="left",
+                                       wraplength=_px(300),
+                                       font=(FONT_UI, FONT_BODY))
 
         self._segment_frames = {"results": self.result_frame,
                                 "episodes": self.list_frame}
         self._show_segment(self._segment)
+        self._refresh_empty_states()
 
         # ---- 右：加载状态（固定宽度右栏顶部，分段/搜索切换都不动它） ----
         self.status_card, status_body = widgets.section(
@@ -604,7 +679,7 @@ class HelperUI:
                                    highlightcolor=ACCENT,
                                    font=(FONT_UI, FONT_BODY))
         self.sync_entry.pack(side="left", ipady=SPACE_XS)
-        self.sync_entry.bind("<Return>", lambda _e: self._on_sync_entry())
+        self._bind_key(self.sync_entry, "offset", self._on_sync_entry)
         tk.Label(sync_row, text="正 = 延后", bg=CARD, fg=MUTED,
                  font=(FONT_UI, FONT_CAPTION)).pack(side="left", padx=(SPACE_S, 0))
 
@@ -648,13 +723,34 @@ class HelperUI:
         self.suggest_frame.pack(fill="x", padx=SPACE_L, pady=(0, SPACE_M))
         self.suggest_frame.pack_forget()
 
+    def _paint_empty(self, label, show: bool) -> None:
+        """空状态：没内容时盖在列表正中，有内容时收起来（不 destroy）。"""
+        try:
+            if show:
+                label.place(relx=0.5, rely=0.5, anchor="center")
+            else:
+                label.place_forget()
+        except tk.TclError:
+            pass
+
+    def _refresh_empty_states(self) -> None:
+        """结果 / 选集两处空状态跟着数据显隐；弹幕列表的空状态在自己窗口里管。"""
+        hits = list(self._hits or [])
+        self._paint_empty(self.results_empty, not hits)
+        try:
+            empty_episodes = self.episode_list.size() == 0
+        except tk.TclError:
+            empty_episodes = True
+        self._paint_empty(self.episodes_empty, empty_episodes)
+
     def _paint_segments(self) -> None:
         """选中分段用主色（白字），其余用浅底——按钮常驻，只改配色不重建。"""
         for name, button in self.seg_buttons.items():
             active = name == self._segment
-            button.configure(bg=ACCENT if active else SURFACE,
+            button.configure(bg=ACCENT if active else BUTTON_BG,
                              fg="white" if active else TEXT,
-                             activebackground=ACCENT_DARK if active else HOVER,
+                             activebackground=(ACCENT_DARK if active
+                                               else BUTTON_BG_ACTIVE),
                              activeforeground="white" if active else TEXT)
 
     def _show_segment(self, name: str) -> None:
@@ -927,6 +1023,116 @@ class HelperUI:
             win.focus_force()
         except tk.TclError:
             pass
+        self._bind_dialog_keys(win)
+
+    def _bind_key(self, widget, context: str, handler) -> None:
+        """输入框回车：走 ``widgets.key_action``，主键盘与小键盘回车都认。
+
+        只拦回车；其它键返回 None 交回 Tk，不影响字符输入和 Tab。
+        """
+        def on_key(event):
+            if widgets.key_action(context, getattr(event, "keysym", "")) is None:
+                return None
+            try:
+                handler()
+            except Exception:  # noqa: BLE001 - 回车不能把界面带崩
+                logger.exception("回车动作失败：%s", context)
+            return "break"
+
+        for sequence in ("<Return>", "<KP_Enter>"):
+            try:
+                widget.bind(sequence, on_key, add="+")
+            except tk.TclError:
+                pass
+
+    def _bind_dialog_keys(self, win) -> None:
+        """弹窗键盘：Esc 关窗、回车走主操作（窗口上挂 ``primary_action``）。
+
+        只认这两个键，Tab / 方向键 / 字符输入全部交回 Tk，不改默认焦点链。
+        """
+        def on_key(event):
+            action = widgets.key_action("dialog", getattr(event, "keysym", ""))
+            if action is None:
+                return None
+            if action == "close":
+                try:
+                    win.destroy()
+                except tk.TclError:
+                    pass
+                return "break"
+            primary = getattr(win, "primary_action", None)
+            if primary is None:
+                return None
+            try:
+                primary()
+            except Exception:
+                logger.exception("弹窗主操作失败")
+            return "break"
+
+        for sequence in ("<Escape>", "<Return>", "<KP_Enter>"):
+            try:
+                win.bind(sequence, on_key, add="+")
+            except tk.TclError:
+                pass
+        self._ensure_tab_order(win)
+
+    def _focus_first_input(self, win) -> None:
+        """弹窗打开后把焦点交给当前可见页的第一个输入框；没有就留给窗口本身。
+
+        只沿「已被布局管理」的子树找，避免焦点落到隐藏页的控件上（设置页切类时）。
+        """
+        try:
+            win.update_idletasks()
+        except tk.TclError:
+            return
+        queue = [win]
+        while queue:
+            parent = queue.pop(0)
+            try:
+                children = parent.winfo_children()
+            except tk.TclError:
+                continue
+            for child in children:
+                try:
+                    if not child.winfo_manager():
+                        continue
+                    cls = child.winfo_class()
+                except tk.TclError:
+                    continue
+                if cls in ("Entry", "TEntry", "TCombobox", "Combobox"):
+                    try:
+                        child.focus_set()
+                    except tk.TclError:
+                        pass
+                    return
+                queue.append(child)
+        try:
+            win.focus_set()
+        except tk.TclError:
+            pass
+
+    def _ensure_tab_order(self, win) -> None:
+        """弹窗里能聚焦的控件显式 ``takefocus=True``，Tab 一定走得到。"""
+        stack = [win]
+        while stack:
+            parent = stack.pop()
+            try:
+                children = parent.winfo_children()
+            except tk.TclError:
+                continue
+            for child in children:
+                try:
+                    cls = child.winfo_class()
+                    current = str(child.cget("takefocus")).strip().lower()
+                except tk.TclError:
+                    stack.append(child)
+                    continue
+                if cls in TAB_CLASSES and current in ("", "0", "false"):
+                    try:
+                        child.configure(takefocus=True)
+                    except tk.TclError:
+                        pass
+                stack.append(child)
 
     def hide(self) -> None:
         # 有托盘/热键/正在播放时，关窗只是收起；否则退出，避免没有入口
@@ -1424,6 +1630,7 @@ class HelperUI:
             self.result_tree.delete(iid)
         self.episode_list.delete(0, tk.END)
         self._render_status(None)      # 换目标/清空：右栏状态块跟着回占位
+        self._refresh_empty_states()
 
     def _refresh_suggest(self) -> None:
         """顶部提示行：优先用 Macast 片名，其次用目录拼音猜到的片名。"""
@@ -1724,8 +1931,11 @@ class HelperUI:
                     label += "  [%s]" % ep.section
                 self.episode_list.insert(tk.END, label)
             self._show_segment("episodes")
+            self._refresh_empty_states()
             self._set_load_state("加载选中的一集")
             self._set_status("共 %d 集：双击或点“加载选中的一集”" % preview.episode_count)
+            self._notice("info", "共 %d 集：双击一集，或点“加载选中的一集”"
+                         % preview.episode_count)
             number, self._auto_episode = self._auto_episode, 0
             if number:
                 index = next((i for i, ep in enumerate(result.episodes)
@@ -1774,8 +1984,13 @@ class HelperUI:
             self.result_tree.selection_set(first)
             self.result_tree.focus(first)
         self._show_segment("results")
+        self._refresh_empty_states()
         self.info_var.set("找到 %d 个结果：双击加载；番剧会先列集数" % len(self._hits))
         self._set_status("搜索完成：%d 个结果" % len(self._hits))
+        if self._hits:
+            self._notice("info", "找到 %d 个结果：挑一个双击加载" % len(self._hits))
+        else:
+            self._notice("warn", widgets.empty_text("results"))
         keyword, self._auto_keyword = self._auto_keyword, ""
         if keyword and self._hits:
             self._auto_pick(keyword)
@@ -1801,6 +2016,8 @@ class HelperUI:
             self._set_sync_label(self.app.sync_offset)
             self._refresh_filter_state()
             self._set_status("已加载；%s" % result.note)
+            self._notice("info" if not result.filtered else "warn",
+                         "已加载 %d 条弹幕" % result.events)
         else:
             self.info_var.set(result.warning or "没有弹幕")
             self._set_status(result.warning or "没有弹幕")
@@ -1853,6 +2070,52 @@ class HelperUI:
         self.status_var.set(text)
         logger.info("%s", text)
 
+    def _notice(self, kind: str, message: str) -> None:
+        """内联提示条：4 秒后自动收起；新消息覆盖旧的并重新计时。
+
+        状态栏照旧写（日志与长文案靠它），这里是“刚做完什么”的即时反馈：
+        不抢焦点、不弹模态框，同一条消息只留一份。
+        """
+        payload = widgets.banner_message(kind, message)
+        if payload is None:
+            return
+        kind, body = payload
+        holder = getattr(self, "notice_holder", None)
+        if holder is None:                    # 窗口还没建好：退化成状态栏
+            self._set_status(body)
+            return
+        for child in holder.winfo_children():
+            child.destroy()
+        widgets.banner(holder, body, kind).pack(fill="x")
+        holder.pack(fill="x", pady=(0, SPACE_M), before=self.play_card)
+        self._notice_seq = getattr(self, "_notice_seq", 0) + 1
+        seq = self._notice_seq
+        job = getattr(self, "_notice_job", None)
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except tk.TclError:
+                pass
+        try:
+            self._notice_job = self.root.after(4000, lambda: self._hide_notice(seq))
+        except tk.TclError:
+            self._notice_job = None
+
+    def _hide_notice(self, seq: int = 0) -> None:
+        """收起内联提示；``seq`` 与当前序号不符说明已被新消息顶掉，别误收。"""
+        if seq and seq != getattr(self, "_notice_seq", 0):
+            return
+        self._notice_job = None
+        holder = getattr(self, "notice_holder", None)
+        if holder is None:
+            return
+        try:
+            holder.pack_forget()
+        except tk.TclError:
+            return
+        for child in holder.winfo_children():
+            child.destroy()
+
     def _refresh_filter_state(self) -> None:
         """把当前过滤条件固定显示在“已选弹幕”卡片里，不只靠一次性状态栏。"""
         try:
@@ -1890,11 +2153,12 @@ class HelperUI:
         tk.Label(search_row, text="搜索", bg=PAGE, fg=MUTED,
                  font=(FONT_UI, FONT_CAPTION)).pack(side="left")
         search_var = tk.StringVar()
-        tk.Entry(search_row, textvariable=search_var, bd=0, relief="flat",
-                 bg=CARD, fg=TEXT, insertbackground=TEXT,
-                 highlightthickness=1, highlightbackground=BORDER,
-                 highlightcolor=ACCENT, font=(FONT_UI, FONT_BODY)).pack(
-            side="left", fill="x", expand=True, padx=(SPACE_S, SPACE_M), ipady=SPACE_XS)
+        search_entry = tk.Entry(search_row, textvariable=search_var, bd=0, relief="flat",
+                                bg=CARD, fg=TEXT, insertbackground=TEXT,
+                                highlightthickness=1, highlightbackground=BORDER,
+                                highlightcolor=ACCENT, font=(FONT_UI, FONT_BODY))
+        search_entry.pack(side="left", fill="x", expand=True,
+                          padx=(SPACE_S, SPACE_M), ipady=SPACE_XS)
         count_var = tk.StringVar()
         tk.Label(search_row, textvariable=count_var, bg=PAGE, fg=MUTED,
                  font=(FONT_UI, FONT_CAPTION)).pack(side="right")
@@ -1926,6 +2190,9 @@ class HelperUI:
         tree.configure(yscrollcommand=tscroll.set)
         tree.pack(side="left", fill="both", expand=True)
         tscroll.pack(side="right", fill="y")
+        empty_label = tk.Label(table, text=widgets.empty_text("danmaku"),
+                               bg=CARD, fg=MUTED, justify="left",
+                               wraplength=_px(320), font=(FONT_UI, FONT_BODY))
 
         state_text = {"dmid": "已屏蔽（这条）", "user": "已屏蔽（用户）"}
 
@@ -1951,6 +2218,9 @@ class HelperUI:
                     tags=("blocked",) if blocked else ())
                 shown += 1
             count_var.set("共 %d 条 · 显示 %d 条" % (len(rows), shown))
+            self._paint_empty(empty_label, shown == 0)
+
+        self._bind_key(search_entry, "search", refresh)
 
         def selected_row():
             selection = tree.selection()
@@ -2061,9 +2331,11 @@ class HelperUI:
         search_var.trace_add("write", lambda *_a: refresh())
         refresh()
 
+        win.primary_action = refresh       # 回车 = 按当前关键词重新过滤
         # 控件齐了、尺寸定了，再显示（_pop_dialog 内部 deiconify）
         self._fit_window(win, 920, 680, 720, 440, key="preview")
         self._pop_dialog(win)
+        win.after(0, search_entry.focus_set)   # 等窗口映射后再聚焦搜索框
 
     # ---- 设置 ----------------------------------------------------------
     def open_filters(self) -> None:
@@ -2296,7 +2568,9 @@ class HelperUI:
             except OSError as e:
                 messagebox.showerror("导出失败", str(e), parent=win)
                 return
-            self._set_status("规则已导出：%s" % path)
+            message = "规则已导出：%s" % path
+            self._set_status(message)
+            self._notice("info", message)
 
         def import_rules():
             path = filedialog.askopenfilename(
@@ -2319,7 +2593,9 @@ class HelperUI:
                 return
             rows[:] = new_rows
             refresh_rows()
-            self._set_status("已导入 %d 条规则，点“保存并应用”生效" % len(rows))
+            message = "已导入 %d 条规则，点“保存并应用”生效" % len(rows)
+            self._set_status(message)
+            self._notice("info", message)
 
         self._btn(bar, "导入", import_rules).pack(side="right")
         self._btn(bar, "导出", export_rules).pack(side="right", padx=(0, SPACE_S))
@@ -2390,16 +2666,43 @@ class HelperUI:
         self._btn(footer, "关闭", win.destroy).pack(side="left", padx=(SPACE_M, 0))
         self._btn(footer, "保存并应用", save, primary=True).pack(side="right")
 
+        win.primary_action = save        # 回车 = 保存并应用
         self._fit_window(win, 760, 860, 680, 520, key="filters")
         self._pop_dialog(win)
+        self._focus_first_input(win)     # 打开就能直接输入
 
-    def open_settings(self) -> None:
+    def open_settings(self, initial: str = None) -> None:
         """设置页：左侧分类导航 + 右侧单页内容 + 底部固定保存栏。
 
         原来是 20+ 项平铺一张长卡（100% 下整页 1480px，1080p 放不下），
         现在一屏只放一类，最长的「播放」也不到窗口高度，不用滚。
+        ``initial`` 指定进来落在哪一类（「关于」走这条：关于页已并入设置）。
         """
+        existing = getattr(self, "_settings_win", None)
+        if existing is not None:
+            try:
+                alive = bool(existing.winfo_exists())
+            except tk.TclError:
+                alive = False
+            if alive:
+                show = getattr(self, "_settings_show", None)
+                if show is not None:
+                    # 没指定类别就回默认页：从「关于」进过设置后，主界面点「设置」
+                    # 不应该还停在关于页
+                    try:
+                        show(initial or "播放")
+                    except (KeyError, tk.TclError):
+                        pass
+                existing.deiconify()
+                existing.lift()
+                existing.focus_force()
+                self._focus_first_input(existing)
+                return
+            self._settings_win = None
+            self._settings_show = None
+
         win = tk.Toplevel(self.root)
+        self._settings_win = win
         # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
         win.withdraw()
         win.title("设置")
@@ -2419,18 +2722,54 @@ class HelperUI:
         tk.Label(header, text="设置", bg=PAGE, fg=TEXT,
                  font=(FONT_UI, FONT_DIALOG, "bold")).pack(
                      anchor="w", padx=SPACE_XL, pady=(SPACE_L, SPACE_S))
+        tk.Frame(win, bg=BORDER, height=1).pack(fill="x")
 
         body = tk.Frame(win, bg=PAGE)
         body.pack(fill="both", expand=True)
         nav = tk.Frame(body, bg=PAGE)
         nav.pack(side="left", fill="y", padx=(SPACE_XL, SPACE_M))
-        host = tk.Frame(body, bg=PAGE)
-        host.pack(side="left", fill="both", expand=True,
-                  padx=(0, SPACE_XL), pady=(0, SPACE_S))
+        # 左栏与内容之间拉一条竖线：7 类导航不再和内容区糊在一起
+        tk.Frame(body, bg=BORDER, width=1).pack(side="left", fill="y",
+                                                pady=(0, SPACE_S))
+        # 内容区：Canvas + 自动滚动条。窗口可自由缩放，内容高出视口就出现
+        # 滚动条，不超出就收起，不占地方。
+        content = tk.Frame(body, bg=PAGE)
+        content.pack(side="left", fill="both", expand=True,
+                     padx=(0, SPACE_XL), pady=(0, SPACE_S))
+        canvas = tk.Canvas(content, bg=PAGE, highlightthickness=0, bd=0)
+        vbar = ttk.Scrollbar(content, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=vbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        host = tk.Frame(canvas, bg=PAGE)
+        host_id = canvas.create_window((0, 0), window=host, anchor="nw")
+
+        def _fit_width(_event=None):
+            canvas.itemconfigure(host_id, width=canvas.winfo_width())
+
+        def _sync_scroll(_event=None):
+            canvas.configure(scrollregion=canvas.bbox("all") or (0, 0, 0, 0))
+            overflow = host.winfo_reqheight() > canvas.winfo_height() + 1
+            if overflow and not vbar.winfo_ismapped():
+                vbar.pack(side="right", fill="y")
+            elif not overflow and vbar.winfo_ismapped():
+                vbar.pack_forget()
+
+        def _on_wheel(event):
+            if not vbar.winfo_ismapped():
+                return
+            # 列表/文本框自己会滚，别再让外层跟着动
+            if event.widget.winfo_class() in ("Text", "Treeview", "Listbox"):
+                return
+            canvas.yview_scroll(-3 if event.delta > 0 else 3, "units")
+
+        host.bind("<Configure>", _sync_scroll)
+        canvas.bind("<Configure>", lambda _e: (_fit_width(), _sync_scroll()))
+        win.bind("<MouseWheel>", _on_wheel)
+        win.after_idle(_fit_width)
 
         def card(parent, title):
             frame = tk.Frame(parent, bg=CARD, highlightthickness=1,
-                             highlightbackground=BORDER)
+                             highlightbackground=BORDER_STRONG)
             frame.pack(fill="x", pady=(0, SPACE_M))
             tk.Label(frame, text=title, bg=CARD, fg=TEXT, anchor="w",
                      font=(FONT_UI, FONT_TITLE, "bold")).pack(
@@ -2590,6 +2929,45 @@ class HelperUI:
         self._btn(cache_bar, "查看日志…",
                   self.open_log_viewer).pack(side="left")
 
+        # ---- 外观 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["外观"] = page
+        inner = card(page, "外观主题")
+        hint(inner, "换配色不动排版：点色块即时预览，保存后保留；取消或关窗恢复原样。")
+        theme_var = tk.StringVar(value=cfg.theme or "default")
+        original_theme = cfg.theme or "default"
+        swatch_grid = tk.Frame(inner, bg=CARD)
+        swatch_grid.pack(fill="x", pady=(SPACE_XS, SPACE_S))
+        swatches = {}
+
+        def _paint_swatches():
+            current = theme_var.get()
+            for key, (chip, _label) in swatches.items():
+                chip.configure(highlightbackground=TEXT if key == current else CARD)
+
+        def _pick_theme(key):
+            theme_var.set(key)
+            _paint_swatches()
+            self._apply_theme_live(key)
+
+        for index, (theme_key, theme_label) in enumerate(THEME_LABELS.items()):
+            cell = tk.Frame(swatch_grid, bg=CARD)
+            cell.grid(row=index // 5, column=index % 5, sticky="w",
+                      padx=(0, SPACE_L), pady=(0, SPACE_M))
+            chip = tk.Frame(cell, bg=theme_accent(theme_key),
+                            width=_px(46), height=_px(30), cursor="hand2",
+                            highlightthickness=2, highlightbackground=CARD)
+            chip.pack(anchor="w")
+            chip.pack_propagate(False)
+            chip._theme_swatch = True   # 换色时跳过，否则会跟着主色变
+            name = tk.Label(cell, text=theme_label, bg=CARD, fg=TEXT_ALT,
+                            font=(FONT_UI, FONT_CAPTION), cursor="hand2")
+            name.pack(anchor="w", pady=(SPACE_XS, 0))
+            chip.bind("<Button-1>", lambda _e, k=theme_key: _pick_theme(k))
+            name.bind("<Button-1>", lambda _e, k=theme_key: _pick_theme(k))
+            swatches[theme_key] = (chip, name)
+        _paint_swatches()
+
         # ---- 卸载 ----
         page = tk.Frame(host, bg=PAGE)
         panes["卸载"] = page
@@ -2600,19 +2978,37 @@ class HelperUI:
                   lambda: self._confirm_uninstall(purge_var.get())).pack(
                       anchor="w", pady=(SPACE_S, 0))
 
+        # ---- 关于 ----
+        page = tk.Frame(host, bg=PAGE)
+        panes["关于"] = page
+        self._build_about_page(page)   # 句柄挂在 self._about_apply/_update 上
+
         nav_buttons = {}
-        order = ("播放", "弹幕", "投屏", "启动", "网络", "卸载")
+        order = ("播放", "弹幕", "投屏", "启动", "网络", "外观", "卸载", "关于")
+        primary = {"save": None}      # save 定义在后面，show 里按当前页取
 
         def show(name):
             for frame in panes.values():
                 frame.pack_forget()
             panes[name].pack(fill="both", expand=True)
+            canvas.yview_moveto(0)   # 换页回到顶部，不继承上一页的滚动位置
             for key, button in nav_buttons.items():
                 active = key == name
                 button.configure(bg=STATUS_BG if active else PAGE,
                                  fg=ACCENT if active else TEXT_ALT)
+            # 关于页只有只读信息和更新操作，底部「保存」整条不出现
+            if name == "关于":
+                win.primary_action = None
+                bottom.pack_forget()
+            else:
+                win.primary_action = primary["save"]
+                if not bottom.winfo_ismapped():
+                    bottom.pack(side="bottom", fill="x", before=body)
 
         for name in order:
+            if name == "关于":
+                tk.Frame(nav, bg=BORDER, height=1).pack(
+                    fill="x", pady=(SPACE_S, SPACE_S))
             button = tk.Button(nav, text=name, anchor="w", relief="flat",
                                bd=0, bg=PAGE, fg=TEXT_ALT,
                                activebackground=STATUS_BG, activeforeground=TEXT,
@@ -2650,6 +3046,7 @@ class HelperUI:
             values["autostart"] = bool(autostart_var.get())
             values["cache_dir"] = vars_["cache_dir"].get().strip()
             values["http_enabled"] = bool(http_on.get())
+            values["theme"] = theme_var.get()
             values["reload_mode"] = "drop" if drop.get() else "off"
             try:
                 _, warnings = self.app.update_settings(values)
@@ -2661,17 +3058,53 @@ class HelperUI:
             messagebox.showinfo("已保存", "\n".join(warnings) or "设置已保存",
                                 parent=self._msg_parent())
 
+        primary["save"] = save
+        if panes and win.primary_action is None:
+            win.primary_action = save
+
         tk.Label(bottom, text="改完点保存；热键/端口需要重启助手",
                  bg=PAGE, fg=MUTED, font=(FONT_UI, FONT_CAPTION)).pack(
             side="left", padx=SPACE_L, pady=(SPACE_XS, SPACE_M))
-        self._btn(bottom, "取消", win.destroy).pack(
+        def _cancel():
+            if theme_var.get() != original_theme:
+                self._apply_theme_live(original_theme)
+            win.destroy()
+
+        self._btn(bottom, "取消", _cancel).pack(
             side="right", padx=(0, SPACE_L), pady=(SPACE_XS, SPACE_M))
         self._btn(bottom, "保存", save, primary=True).pack(
             side="right", padx=(0, SPACE_S), pady=(SPACE_XS, SPACE_M))
 
-        self._fit_window(win, 920, 0, 720, 480, key="settings-v2",
-                         content=win)
+        self._settings_show = show
+
+        def on_destroy(event):
+            if event.widget is not win:
+                return
+            try:
+                if theme_var.get() != original_theme:
+                    self._apply_theme_live(original_theme)
+            except Exception:  # noqa: BLE001 - 关窗路径不能把异常抛给 Tk
+                logger.debug("恢复原主题失败", exc_info=True)
+            if getattr(self, "_settings_win", None) is win:
+                self._settings_win = None
+                self._settings_show = None
+            # 关于页跟着设置窗一起没了，更新状态别再往旧控件上写
+            self._about_apply = None
+            self._about_update = None
+            self._about_win = None
+
+        win.bind("<Destroy>", on_destroy)
+        win.primary_action = save        # 回车 = 保存
+        # 高度一次定死（取最高一页「关于」的量）：切分类时窗口不再跳，
+        # 各页下方留白，边界和基线稳定
+        self._fit_window(win, 920, 620, 720, 480, key="settings-v2")
         self._pop_dialog(win)
+        if initial:
+            try:
+                show(initial)
+            except (KeyError, tk.TclError):
+                pass
+        self._focus_first_input(win)
 
     def _confirm_uninstall(self, purge: bool) -> None:
         """设置/托盘里的卸载入口：确认后交给独立进程，本进程退出。"""
@@ -2764,7 +3197,7 @@ class HelperUI:
             self._btn(bar, "打开目录",
                       lambda p=path: self._open_path(os.path.dirname(p))
                       ).pack(side="left")
-        ttk.Button(win, text="关闭", command=win.destroy).pack(pady=SPACE_S)
+        self._btn(win, "关闭", win.destroy).pack(pady=SPACE_S)
         self._fit_window(win, 760, 520, 640, 360, key="logs", content=nb)
         self._pop_dialog(win)
 
@@ -2790,7 +3223,9 @@ class HelperUI:
         except HelperError as e:
             messagebox.showerror("导出 ASS", str(e), parent=self._msg_parent())
             return
-        self._set_status("已导出 ASS：%s" % target)
+        message = "已导出 ASS：%s" % target
+        self._set_status(message)
+        self._notice("info", "已导出 ASS 到 %s" % os.path.dirname(target))
 
     def _open_ass_dir(self) -> None:
         try:
@@ -2798,7 +3233,9 @@ class HelperUI:
         except HelperError as e:
             messagebox.showerror("打开 ASS 目录", str(e), parent=self._msg_parent())
             return
-        self._set_status("已打开 ASS 目录：%s" % folder)
+        message = "已打开 ASS 目录：%s" % folder
+        self._set_status(message)
+        self._notice("info", "已打开 ASS 目录")
 
     def open_cache_cleaner(self) -> None:
         """手动选择要清理的缓存：每个文件标明类型/用途，当前字幕只清空不删。"""
@@ -2870,18 +3307,20 @@ class HelperUI:
                 self.info_var.set("缓存已清理")
                 self._set_load_state("加载")
                 self._refresh_filter_state()
-            self._set_status("已清理 %d 个文件，释放 %s"
-                             % (count, _human_size(freed)))
+            message = "已清理 %d 个文件，释放 %s" % (count, _human_size(freed))
+            self._set_status(message)
+            self._notice("info", message)
 
         btns = ttk.Frame(outer)
         btns.pack(fill="x")
-        ttk.Button(btns, text="全选",
-                   command=lambda: tree.selection_set(tree.get_children())
-                   ).pack(side="left")
-        ttk.Button(btns, text="清理选中", command=do_clean).pack(side="right")
-        ttk.Button(btns, text="取消", command=win.destroy).pack(side="right", padx=SPACE_S)
+        self._btn(btns, "全选",
+                  lambda: tree.selection_set(tree.get_children())).pack(side="left")
+        self._btn(btns, "清理选中", do_clean, primary=True).pack(side="right")
+        self._btn(btns, "取消", win.destroy).pack(side="right", padx=SPACE_S)
         self._fit_window(win, 680, 0, 560, 320, key="cache", content=outer)
+        win.primary_action = do_clean    # 回车 = 清理选中（仍走确认弹窗）
         self._pop_dialog(win)   # 先显示再 grab：withdrawn 时 grab 会抛 TclError
+        win.after(0, tree.focus_set)   # 等窗口映射后再把焦点交给列表
         try:
             win.grab_set()
         except tk.TclError:
@@ -2932,47 +3371,18 @@ class HelperUI:
             self._about_update = None
 
     def open_about(self) -> None:
-        """模态“关于”页：版本/作者/许可证/GitHub、自动检查开关、更新日志。"""
-        existing = self._about_win
-        if existing is not None:
-            try:
-                if existing.winfo_exists():
-                    existing.deiconify()
-                    existing.lift()
-                    existing.focus_force()
-                    return
-            except tk.TclError:
-                pass
-            self._about_win = None
+        """兼容旧调用：关于页已并入设置，这里直接把设置页切到「关于」类。"""
+        self.open_settings(initial="关于")
 
-        win = tk.Toplevel(self.root)
-        self._about_win = win
-        # 先 withdraw：控件没建完就 deiconify，Win11 会先给一帧黑客户区
-        win.withdraw()
-        win.title("关于 DanmuDock")
-        win.configure(bg=PAGE)
-        if self.root.state() != "withdrawn":
-            win.transient(self.root)
-        if os.path.isfile(ICON_PATH):
-            try:
-                win.iconbitmap(default=ICON_PATH)
-            except tk.TclError:
-                pass
+    def _build_about_page(self, parent, notes_height: int = 3) -> dict:
+        """在 ``parent`` 里搭「关于」页：只读信息在上，更新卡片在下。
 
-        def close() -> None:
-            if self._about_win is win:
-                self._about_win = None
-            self._about_apply = None
-            self._about_update = None
-            try:
-                win.destroy()
-            except tk.TclError:
-                pass
-
-        win.protocol("WM_DELETE_WINDOW", close)
-
-        inner = tk.Frame(win, bg=PAGE)
-        inner.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_L)
+        内容原先是独立模态窗，现在整块搬进设置页；返回更新卡片的句柄，
+        并把 ``apply_info`` / ``apply_snapshot`` 挂回 ``self``——
+        app 推更新状态时照旧能找到当前这一份界面。
+        """
+        inner = tk.Frame(parent, bg=PAGE)
+        inner.pack(fill="both", expand=True)
 
         head = tk.Frame(inner, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
@@ -3025,7 +3435,7 @@ class HelperUI:
                 self.app.update_settings({"auto_update": bool(auto_var.get())})
             except HelperError as e:
                 auto_var.set(bool(getattr(self.app.config, "auto_update", False)))
-                messagebox.showerror("保存失败", str(e), parent=win)
+                messagebox.showerror("保存失败", str(e), parent=self._msg_parent())
                 return
             self._set_status("启动时检查更新：%s"
                              % ("已开启" if auto_var.get() else "已关闭"))
@@ -3085,7 +3495,7 @@ class HelperUI:
 
         notes_box = tk.Frame(update_card, bg=CARD)
         notes_box.pack(fill="both", expand=True, padx=SPACE_L, pady=(SPACE_XS, SPACE_M))
-        notes_text = tk.Text(notes_box, height=9, wrap="word", bg=SURFACE,
+        notes_text = tk.Text(notes_box, height=notes_height, wrap="word", bg=SURFACE,
                              fg=TEXT, bd=0, relief="flat", padx=SPACE_S, pady=SPACE_S,
                              font=(FONT_UI, FONT_CAPTION), highlightthickness=1,
                              highlightbackground=BORDER)
@@ -3133,7 +3543,7 @@ class HelperUI:
 
         def apply_snapshot(snapshot: dict) -> None:
             """把 app 的更新状态映射到界面：进度条、主按钮、错误行。"""
-            if not win.winfo_exists():
+            if not inner.winfo_exists():
                 return
             snap = snapshot or {}
             state = snap.get("state") or "idle"
@@ -3207,13 +3617,11 @@ class HelperUI:
                       "发现新版会先下好并校验，等你点“重启并安装”。")
         apply_snapshot(self.app.update_snapshot())
 
-        footer = tk.Frame(inner, bg=PAGE)
-        footer.pack(fill="x")
-        self._btn(footer, "关闭", close, primary=True).pack(side="right")
+        # 底部「保存并应用」栏在关于页是藏起来的，这里留一个显式出口（Esc 也能关）
+        footer = tk.Frame(parent, bg=PAGE)
+        footer.pack(fill="x", pady=(0, SPACE_S))
+        self._btn(footer, "关闭", parent.winfo_toplevel().destroy).pack(side="right")
 
-        self._fit_window(win, 620, 0, 520, 460, key="about", content=inner)
-        self._pop_dialog(win)   # 建完控件再显示，首帧即内容
-        try:
-            win.grab_set()
-        except tk.TclError:
-            pass
+        return {"apply_info": apply_info, "apply_snapshot": apply_snapshot,
+                "start_check": start_check, "set_notes": set_notes,
+                "auto_var": auto_var}

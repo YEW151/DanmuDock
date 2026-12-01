@@ -121,9 +121,9 @@ class WidgetSmokeTest(unittest.TestCase):
         root.update_idletasks()
 
         self.assertEqual(btn.cget("bg"), widgets.tokens.ACCENT)
-        self.assertEqual(side_btn.cget("bg"), widgets.tokens.CARD)
+        self.assertEqual(side_btn.cget("bg"), widgets.tokens.BUTTON_BG)
         self.assertEqual(str(card.cget("highlightbackground")),
-                         widgets.tokens.BORDER)
+                         widgets.tokens.BORDER_STRONG)
         self.assertEqual(str(section.cget("highlightthickness")), "1")
         self.assertEqual(entry.cget("width"), 24)
         self.assertTrue(isinstance(left_var, self.tk.BooleanVar))

@@ -406,6 +406,7 @@ class Config:
     cast_popup: bool = False
     autostart: bool = False
     auto_update: bool = True       # 0.7.1 起默认开：自动下更新，装不装仍由用户点
+    theme: str = "default"         # 外观配色：default / mint / peach
     state_dir: str = ""
     cache_dir: str = ""
 
@@ -546,6 +547,15 @@ class Config:
         out.cast_popup = _as_bool(self.cast_popup, False,
                                   "cast_popup", warnings)
         out.autostart = _as_bool(self.autostart, False, "autostart", warnings)
+        theme = str(self.theme or "default").strip().lower()[:24]
+        try:                          # 主题名单以 helper/tokens 为准（纯常量，无 tk）
+            from helper import tokens as _tokens
+            if theme not in _tokens.THEMES:
+                warnings.append("theme=%r 不支持，改用 default" % (self.theme,))
+                theme = "default"
+        except Exception:             # noqa: BLE001 - core 单独使用时不该因导入失败报错
+            theme = theme or "default"
+        out.theme = theme
         out.auto_update = _as_bool(self.auto_update, True, "auto_update",
                                    warnings)
         cache = str(self.cache_dir or "").strip()

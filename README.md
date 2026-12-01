@@ -5,7 +5,7 @@
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![version](https://img.shields.io/badge/version-0.7.1-orange)
+![version](https://img.shields.io/badge/version-0.7.2-orange)
 
 ![DanmuDock 在 PotPlayer 上的效果](assets/potplayer_danmaku_demo.png)
 
@@ -17,7 +17,7 @@
 
 [![Release](https://img.shields.io/github/v/release/YEW151/DanmuDock?label=release)](https://github.com/YEW151/DanmuDock/releases/latest)
 
-最新版 **v0.6.2**（Windows 10/11 x64）：
+最新版 **v0.7.2**（Windows 10/11 x64）：
 
 - [setup.exe](https://github.com/YEW151/DanmuDock/releases/latest)（推荐，单文件）
 - [win64.zip](https://github.com/YEW151/DanmuDock/releases/latest)（便携）
@@ -35,7 +35,7 @@
 ## 3 步开始
 
 1. 安装 [Macast](https://github.com/xfangfang/Macast) v0.7 和 PotPlayer。
-2. 运行 `DanmuDock-0.6.2-setup.exe`（或解压 `DanmuDock-0.6.2-win64.zip` 后运行 `install.bat`）；重启 Macast，在 Renderer 里选 `DanmuDock`。
+2. 运行 `DanmuDock-0.7.2-setup.exe`（或解压 `DanmuDock-0.7.2-win64.zip` 后运行 `install.bat`）；重启 Macast，在 Renderer 里选 `DanmuDock`。
 3. 手机投屏或双击本地视频 → 点播放器右边缘的“弹幕” → 搜片名/粘贴链接 → 点“加载”。
 
 详细步骤见 [使用手册](docs/guide.md)；遇到问题先看 [FAQ](docs/faq.md)。
@@ -92,16 +92,15 @@ Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
 
 ## 更新与卸载
 
-- 更新：关于页“启动时检查更新”（默认关闭）/“检查更新”；或从 [Releases](https://github.com/YEW151/DanmuDock/releases) 下载新 setup 覆盖安装。只检查并提示，不静默安装。
+- 更新：关于页「启动时检查更新」（默认开）/「检查更新」；或从 [Releases](https://github.com/YEW151/DanmuDock/releases) 下载新 setup 覆盖安装。只检查并提示，不静默安装。
 - 卸载：开始菜单 → 卸载 DanmuDock，或运行 `%LOCALAPPDATA%\DanmuDock\uninstall.bat`；会备份/回退 Macast 配置，详见 [使用手册](docs/guide.md)。
 
-## 0.6.2 新功能
+## 0.7.2 新功能
 
-- **投屏行为可选**：`cast_autostart`（投屏是否拉起助手，默认开）、`cast_popup`（投屏是否弹面板，默认关）；设置页可改，托盘右键一键切换。关掉弹面板后投屏只留右边缘小标签，后台搜索照常跑。
-- **坏数据不崩**：seg.so 分段拉取单段失败先重试再跳过、坏段跳过、连续 5 段无新增才停，已拉到的部分保留。
-- **弹幕缓存**：按 cid + 分P 存本地 24 小时，断网重载同一集仍出弹幕并标「来自本地缓存」；主菜单可「强制刷新弹幕（忽略缓存）」。
-- **环境自检**：`DanmuDock.exe --doctor` 一次查完 Macast 渲染器、渲染器文件、PotPlayer、本地 HTTP 与端口、数据/日志目录、缓存状态，每项带修复提示。
-- 修复托盘右键「设置…/查看日志…」窗口不出现；设置页保存栏固定到窗口底部。
+- **外观主题**：设置 → 外观，20 套浅色/深色配色，点色块即时换、保存后保留；换色不丢当前搜索与选中行。
+- **相似弹幕合并 / 导出 ASS**：过滤弹窗可合并相似滚动弹幕；主菜单按当前规则导出 `.ass`，投递失败时手动挂载。
+- **主面板 master-detail**：结果/选集分段常驻，右栏固定宽度显示加载状态和已选弹幕。
+- **设置更顺手**：内容区可滚动、窗口可缩放；关于并入设置第 8 类；Esc/Enter/焦点按桌面习惯走。
 
 ## 已知限制
 
@@ -109,7 +108,7 @@ Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
 - B 站 Web 接口不是公开契约，接口变动可能导致搜索/弹幕失败；失败会明确报错，不静默。
 - 本地视频的快照不会在助手重启后自动恢复，需要重新搜索/加载；投屏会恢复。
 - PotPlayer 最小化时自动投递可能失败，恢复窗口后重试；这是 Windows 消息机制的限制。
-- 0.6.2 安装包未签名，SmartScreen 可能提示；Release 里附 `SHA256SUMS.txt`，校验后再运行。
+- 安装包未签名，SmartScreen 可能提示；Release 里附 `SHA256SUMS.txt`，校验后再运行。
 - 不支持直播；不下载视频本体；不绕过付费/会员内容。
 - madVR / LAV 是可选第三方组件，不在本项目支持范围内；配置与性能问题请查各自文档。
 
@@ -133,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Clean
 powershell -ExecutionPolicy Bypass -File packaging\package.ps1
 ```
 
-产物：`release/DanmuDock-0.6.2-setup.exe`（推荐，单文件）、`release/DanmuDock-0.6.2-win64.zip`（便携）与 `release/SHA256SUMS.txt`（校验和）。
+产物：`release/DanmuDock-0.7.2-setup.exe`（推荐，单文件）、`release/DanmuDock-0.7.2-win64.zip`（便携）与 `release/SHA256SUMS.txt`（校验和）。
 
 环境自检（装完不放心就先跑这个）：
 

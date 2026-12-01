@@ -14,10 +14,12 @@ from __future__ import annotations
 
 from . import tokens
 
-__all__ = ["BANNER_KINDS", "BANNER_MAX", "PANEL_EMPTY", "PANEL_KINDS",
-           "PANEL_LEVELS", "banner", "banner_text", "button", "card", "field",
-           "normalize_kind", "panel_level", "panel_status", "section",
-           "set_space", "space", "switch_segment", "toggle"]
+__all__ = ["BANNER_KINDS", "BANNER_MAX", "EMPTY_TEXTS", "KEY_CONTEXTS",
+           "PANEL_EMPTY", "PANEL_KINDS", "PANEL_LEVELS", "banner",
+           "banner_message", "banner_text", "button", "card", "empty_text",
+           "field", "key_action", "normalize_kind", "panel_level",
+           "panel_status", "section", "set_space", "space",
+           "switch_segment", "toggle"]
 
 # ---- tkinter 延迟导入 -------------------------------------------------
 _TK = None
@@ -85,6 +87,68 @@ def banner_text(text, limit: int = BANNER_MAX) -> str:
     if len(cleaned) > cap:
         return cleaned[:cap].rstrip() + "…"
     return cleaned
+
+
+def banner_message(kind, text):
+    """内联提示要显示什么：返回 ``(kind, text)``；没有内容时返回 ``None``。
+
+    两件事在这里定死，UI 层不用各写一遍：
+
+    - ``kind`` 统一走 :func:`normalize_kind`，未知值回落 info；
+    - 正文里的换行压成「；」——提示条是单行，状态栏文案原样保留换行，
+      两边不复用同一份字符串就能各取所需。
+    """
+    raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not raw.strip():                       # 只有空白/换行：没有可显示的内容
+        return None
+    body = banner_text("；".join(part for part in
+                                 (line.strip() for line in raw.split("\n"))
+                                 if part))
+    if not body:
+        return None
+    return normalize_kind(kind), body
+
+
+# ---- 空状态文案（纯逻辑，无 tkinter） ----------------------------------
+# 三处「什么都没有」的地方各要一句话：说什么、什么时候显示由 UI 决定，
+# 文案本身集中在这里，截图验收与改字都只动这一处。
+EMPTY_TEXTS = {
+    "results": "没有结果：换个关键词，或粘贴 B 站链接",
+    "episodes": "搜索番剧后，在这里选集",
+    "danmaku": "加载后这里会列出弹幕",
+}
+
+
+def empty_text(name):
+    """取某处的空状态文案；名字写错直接抛 KeyError（少一处是接线 bug）。"""
+    return EMPTY_TEXTS[name]
+
+
+# ---- 键盘导航（纯逻辑，无 tkinter） ------------------------------------
+# 只列真正需要的键：弹窗 Esc 关、回车走主操作；搜索框回车搜；偏移框回车应用。
+# 其余键（Tab / 方向键 / 字符输入）一律返回 None，调用方不拦截，交回 Tk。
+KEY_CONTEXTS = ("dialog", "search", "offset")
+_ENTER_KEYS = ("return", "kp_enter")   # 主键盘回车 + 小键盘回车
+
+
+def key_action(context, keysym):
+    """把 ``(上下文, 键)`` 翻译成动作名；没有对应动作返回 ``None``。
+
+    动作名固定三个：``close``（关掉弹窗）/ ``primary``（弹窗主操作）/
+    ``search``（发起搜索）/ ``load``（应用偏移）。
+    """
+    ctx = str(context or "").strip().lower()
+    key = str(keysym or "").strip().lower()
+    if not key or ctx not in KEY_CONTEXTS:
+        return None
+    enter = key in _ENTER_KEYS
+    if ctx == "dialog":
+        if key == "escape":
+            return "close"
+        return "primary" if enter else None
+    if ctx == "search":
+        return "search" if enter else None
+    return "load" if enter else None
 
 
 # ---- 主面板 master-detail（纯逻辑，无 tkinter） ------------------------
@@ -177,21 +241,22 @@ def button(parent, text, command, primary=False):
     tk = _tk()
     return tk.Button(
         parent, text=text, command=command, bd=0, relief="flat",
-        bg=tokens.ACCENT if primary else tokens.CARD,
+        bg=tokens.ACCENT if primary else tokens.BUTTON_BG,
         fg="white" if primary else tokens.TEXT,
-        activebackground=tokens.ACCENT_DARK if primary else tokens.HOVER,
+        activebackground=(tokens.ACCENT_DARK if primary
+                          else tokens.BUTTON_BG_ACTIVE),
         activeforeground="white" if primary else tokens.TEXT,
         font=(tokens.FONT_UI, tokens.FONT_BODY, "bold" if primary else "normal"),
         padx=_sp("l"), pady=_sp("s"), cursor="hand2",
         highlightthickness=0 if primary else 1,
-        highlightbackground=tokens.BORDER, highlightcolor=tokens.BORDER)
+        highlightbackground=tokens.BORDER_STRONG, highlightcolor=tokens.BORDER_STRONG)
 
 
 def card(parent, pack=False, padx=None, pady=None):
     """白底 + 1px 描边卡片；pack=True 时横向撑满打包（下留 SPACE_M）。"""
     tk = _tk()
     frame = tk.Frame(parent, bg=tokens.CARD, highlightthickness=1,
-                     highlightbackground=tokens.BORDER)
+                     highlightbackground=tokens.BORDER_STRONG)
     if pack:
         options = {"fill": "x",
                    "pady": (0, _sp("m")) if pady is None else pady}
@@ -207,7 +272,7 @@ def section(parent, title, hint="", padx=None, pady=None, hint_wrap=None,
     tk = _tk()
     bg = tokens.CARD if bg is None else bg
     frame = tk.Frame(parent, bg=bg, highlightthickness=1,
-                     highlightbackground=tokens.BORDER)
+                     highlightbackground=tokens.BORDER_STRONG)
     frame.pack(fill="x", padx=_sp("l") if padx is None else padx,
                pady=(_sp("m"), 0) if pady is None else pady)
     tk.Label(frame, text=title, bg=bg, fg=tokens.TEXT, anchor="w",

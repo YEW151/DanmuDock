@@ -1,7 +1,7 @@
 # DanmuDock UI 现代化改造方案
 
 - 版本：草案 v1，2026-12-01
-- 状态：**已实施（0.7.0：P1/P3/P5 + 主面板定高；P2/P4/P6a 顺延）**
+- 状态：**已实施（0.7.0：P1/P3/P5；0.7.2：P2/P4/P6a + 外观主题）**
 - 依据：`helper/ui.py`（2938 行）与 `packaging/setup_app.py` 的现状评审（见 `docs/ui-review.md`）
 
 ---
