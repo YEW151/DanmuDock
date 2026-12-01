@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox, ttk
 from core.resolver import looks_like_bili_target
 from core.search import human_count, web_search_url
 
-from . import __author__, __version__
+from . import __author__, __version__, widgets
 from .autostart import supported as autostart_supported
 from .app import (GlobalHotkey, HelperError, clean_search_title,
                   marker_should_show, parse_hotkey, pick_best_hit, stream_key,
@@ -106,6 +106,8 @@ def _apply_scale(scale: float) -> None:
     SPACE_L = _px(tokens.SPACE_L)
     SPACE_XL = _px(tokens.SPACE_XL)
     SPACE_XXL = _px(tokens.SPACE_XXL)
+    widgets.set_space(xs=SPACE_XS, s=SPACE_S, m=SPACE_M, l=SPACE_L,
+                      xl=SPACE_XL, xxl=SPACE_XXL)
 
 
 def _media_label(state) -> str:
@@ -228,16 +230,7 @@ class HelperUI:
     # ---- 构建 ----------------------------------------------------------
     @staticmethod
     def _btn(parent, text, command, primary=False):
-        return tk.Button(
-            parent, text=text, command=command, bd=0, relief="flat",
-            bg=ACCENT if primary else CARD,
-            fg="white" if primary else TEXT,
-            activebackground=ACCENT_DARK if primary else HOVER,
-            activeforeground="white" if primary else TEXT,
-            font=(FONT_UI, FONT_BODY, "bold" if primary else "normal"),
-            padx=SPACE_L, pady=SPACE_S, cursor="hand2",
-            highlightthickness=0 if primary else 1,
-            highlightbackground=BORDER, highlightcolor=BORDER)
+        return widgets.button(parent, text, command, primary=primary)
 
     def _ui_state_path(self) -> str:
         return os.path.join(self.app.config.runtime_dir, "ui.json")
@@ -328,10 +321,8 @@ class HelperUI:
             self._remember_geometry(win, key)
 
     def _card(self, parent):
-        card = tk.Frame(parent, bg=CARD, highlightthickness=1,
-                        highlightbackground=BORDER)
-        card.pack(fill="x", pady=(0, SPACE_M))
-        return card
+        # 下留白用缩放后的 SPACE_M，与改前的物理像素一致
+        return widgets.card(parent, pack=True, pady=(0, SPACE_M))
 
     def _setup_style(self) -> None:
         """ttk 只用于结果表格；换成 clam 主题才能改行高/底色。"""
@@ -2046,25 +2037,12 @@ class HelperUI:
             canvas.yview_scroll(int(-event.delta / 120), "units")
 
         def section(title, hint=""):
-            card = tk.Frame(inner, bg=CARD, highlightthickness=1,
-                            highlightbackground=BORDER)
-            card.pack(fill="x", padx=SPACE_XL, pady=(SPACE_L, 0))
-            tk.Label(card, text=title, bg=CARD, fg=TEXT, anchor="w",
-                     font=(FONT_UI, FONT_TITLE, "bold")).pack(fill="x", padx=SPACE_L, pady=(SPACE_M, 0))
-            if hint:
-                tk.Label(card, text=hint, bg=CARD, fg=MUTED, anchor="w",
-                         wraplength=_px(640), justify="left",
-                         font=(FONT_UI, FONT_CAPTION)).pack(fill="x", padx=SPACE_L, pady=(SPACE_XS, 0))
-            body = tk.Frame(card, bg=CARD)
-            body.pack(fill="x", padx=SPACE_L, pady=(SPACE_S, SPACE_M))
-            return card, body
+            return widgets.section(inner, title, hint, padx=SPACE_XL,
+                                   pady=(SPACE_L, 0), hint_wrap=_px(640))
 
         def check(parent, text, value):
-            var = tk.BooleanVar(value=bool(value))
-            tk.Checkbutton(parent, text=text, variable=var, bg=CARD,
-                           activebackground=CARD, fg=TEXT, anchor="w",
-                           font=(FONT_UI, FONT_BODY)).pack(side="left", padx=(0, SPACE_XL))
-            return var
+            return widgets.toggle(parent, text, value, side="left",
+                                  gap=SPACE_XL)
 
         # 按弹幕类型过滤
         _, types = section("按弹幕类型过滤", "顶部/底部/滚动按 B 站弹幕模式区分；彩色=非白色弹幕")
@@ -2389,26 +2367,11 @@ class HelperUI:
             return inner
 
         def field(parent, row, label, var, width=24, col=0):
-            tk.Label(parent, text=label, anchor="w", bg=CARD, fg=MUTED,
-                     font=(FONT_UI, FONT_CAPTION)).grid(
-                         row=row, column=col * 2, sticky="w", pady=SPACE_XS)
-            entry = tk.Entry(parent, textvariable=var, width=width, bd=0,
-                             relief="flat", bg=SURFACE, fg=TEXT,
-                             insertbackground=TEXT,
-                             highlightthickness=1,
-                             highlightbackground=BORDER, highlightcolor=ACCENT,
-                             font=(FONT_UI, FONT_CAPTION))
-            entry.grid(row=row, column=col * 2 + 1, sticky="w",
-                       padx=(SPACE_L, SPACE_XXL if col == 0 else 0),
-                       pady=SPACE_XS, ipady=SPACE_XS)
-            return entry
+            return widgets.field(parent, row, label, var, width=width,
+                                 col=col)
 
         def toggle(parent, text, var):
-            box = tk.Checkbutton(parent, text=text, variable=var, bg=CARD,
-                                 activebackground=CARD, fg=TEXT, anchor="w",
-                                 selectcolor=CARD, font=(FONT_UI, FONT_CAPTION))
-            box.pack(fill="x", pady=SPACE_XS)
-            return box
+            return widgets.toggle(parent, text, var)
 
         def hint(parent, text):
             label = tk.Label(parent, text=text, bg=CARD, fg=MUTED, anchor="w",

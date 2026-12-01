@@ -4,7 +4,7 @@
     python tools/check_tokens.py              # 扫默认目标
     python tools/check_tokens.py a.py b.py    # 只扫指定文件
 
-默认目标：helper/ui.py、packaging/setup_app.py（`helper/tokens.py` 是唯一
+默认目标：helper/ui.py、helper/widgets.py、packaging/setup_app.py（`helper/tokens.py` 是唯一
 允许出现字面色值的文件，永远跳过）。退出码 0 = 干净，1 = 有裸色值。
 """
 
@@ -15,7 +15,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_TARGETS = ("helper/ui.py", "packaging/setup_app.py")
+DEFAULT_TARGETS = ("helper/ui.py", "helper/widgets.py",
+                   "packaging/setup_app.py")
 ALLOWED = ("helper/tokens.py",)
 
 # #rgb / #rrggbb / #rrggbbaa，前后不能紧贴十六进制字符

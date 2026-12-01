@@ -1,0 +1,212 @@
+"""可复用 tkinter 组件：按钮 / 卡片 / 分组 / 输入行 / 开关 / 内联提示（0.7.2 P2）。
+
+设计约束：
+
+- **import 时不导入 tkinter**：所有 ``import tkinter`` 都在函数内部，无图形环境
+  （CI / WSL）也能 import 本模块跑纯逻辑单测。
+- 颜色 / 字号 / 字体族只从 ``helper/tokens.py`` 取，本模块不出现字面色值。
+- 间距默认取 tokens 基准值；UI 层按 DPI 缩放后调用 :func:`set_space` 同步，
+  保证 100% / 125% / 150% 下 padx / pady 与缩放前逐项一致。
+- 本轮只把 ``ui.py`` 里 5 个手写辅助函数的函数体改成委托调用，不改任何布局。
+"""
+
+from __future__ import annotations
+
+from . import tokens
+
+__all__ = ["BANNER_KINDS", "BANNER_MAX", "banner", "banner_text", "button",
+           "card", "field", "normalize_kind", "section", "set_space", "space",
+           "toggle"]
+
+# ---- tkinter 延迟导入 -------------------------------------------------
+_TK = None
+
+
+def _tk():
+    """按需导入 tkinter（模块级 import 会造成无图形环境不可用）。"""
+    global _TK
+    if _TK is None:
+        import tkinter as tk
+        _TK = tk
+    return _TK
+
+
+# ---- 间距（tokens 基准值，UI 层缩放后同步） ----------------------------
+_SPACE = {
+    "xs": tokens.SPACE_XS,
+    "s": tokens.SPACE_S,
+    "m": tokens.SPACE_M,
+    "l": tokens.SPACE_L,
+    "xl": tokens.SPACE_XL,
+    "xxl": tokens.SPACE_XXL,
+}
+
+
+def set_space(xs=None, s=None, m=None, l=None, xl=None, xxl=None) -> None:
+    """同步缩放后的间距（只覆盖传入的项，其余保持原值）。"""
+    for key, value in (("xs", xs), ("s", s), ("m", m),
+                       ("l", l), ("xl", xl), ("xxl", xxl)):
+        if value is not None:
+            _SPACE[key] = int(value)
+
+
+def space(key: str) -> int:
+    """取当前生效的间距值；key 取 xs / s / m / l / xl / xxl。"""
+    return _SPACE[key]
+
+
+def _sp(key: str) -> int:
+    return _SPACE[key]
+
+
+# ---- 纯逻辑（无 tkinter，可直接单测） ----------------------------------
+BANNER_MAX = 200
+BANNER_KINDS = ("info", "warn", "danger")
+_KIND_TOKEN = {"info": "ACCENT", "warn": "WARN", "danger": "DANGER"}
+
+
+def normalize_kind(kind) -> str:
+    """把 kind 规范成 info / warn / danger，未知值回落 info。"""
+    if kind is None:
+        return "info"
+    text = str(kind).strip().lower()
+    return text if text in BANNER_KINDS else "info"
+
+
+def banner_text(text, limit: int = BANNER_MAX) -> str:
+    """内联提示的正文：去首尾空白，空返回 ""，超长截断并加省略号。"""
+    if text is None:
+        return ""
+    cleaned = str(text).strip()
+    if not cleaned:
+        return ""
+    cap = BANNER_MAX if not limit or limit <= 0 else int(limit)
+    if len(cleaned) > cap:
+        return cleaned[:cap].rstrip() + "…"
+    return cleaned
+
+
+# ---- 组件 --------------------------------------------------------------
+def button(parent, text, command, primary=False):
+    """扁平按钮：primary=True 用主色底白字，否则白底描边。"""
+    tk = _tk()
+    return tk.Button(
+        parent, text=text, command=command, bd=0, relief="flat",
+        bg=tokens.ACCENT if primary else tokens.CARD,
+        fg="white" if primary else tokens.TEXT,
+        activebackground=tokens.ACCENT_DARK if primary else tokens.HOVER,
+        activeforeground="white" if primary else tokens.TEXT,
+        font=(tokens.FONT_UI, tokens.FONT_BODY, "bold" if primary else "normal"),
+        padx=_sp("l"), pady=_sp("s"), cursor="hand2",
+        highlightthickness=0 if primary else 1,
+        highlightbackground=tokens.BORDER, highlightcolor=tokens.BORDER)
+
+
+def card(parent, pack=False, padx=None, pady=None):
+    """白底 + 1px 描边卡片；pack=True 时横向撑满打包（下留 SPACE_M）。"""
+    tk = _tk()
+    frame = tk.Frame(parent, bg=tokens.CARD, highlightthickness=1,
+                     highlightbackground=tokens.BORDER)
+    if pack:
+        options = {"fill": "x",
+                   "pady": (0, _sp("m")) if pady is None else pady}
+        if padx is not None:
+            options["padx"] = padx
+        frame.pack(**options)
+    return frame
+
+
+def section(parent, title, hint="", padx=None, pady=None, hint_wrap=None,
+            bg=None):
+    """带标题 / 提示的分组卡片，返回 ``(card, body)``；body 是内容容器。"""
+    tk = _tk()
+    bg = tokens.CARD if bg is None else bg
+    frame = tk.Frame(parent, bg=bg, highlightthickness=1,
+                     highlightbackground=tokens.BORDER)
+    frame.pack(fill="x", padx=_sp("l") if padx is None else padx,
+               pady=(_sp("m"), 0) if pady is None else pady)
+    tk.Label(frame, text=title, bg=bg, fg=tokens.TEXT, anchor="w",
+             font=(tokens.FONT_UI, tokens.FONT_TITLE, "bold")).pack(
+                 fill="x", padx=_sp("l"), pady=(_sp("m"), 0))
+    if hint:
+        options = {"justify": "left"}
+        if hint_wrap:
+            options["wraplength"] = hint_wrap
+        tk.Label(frame, text=hint, bg=bg, fg=tokens.MUTED, anchor="w",
+                 font=(tokens.FONT_UI, tokens.FONT_CAPTION),
+                 **options).pack(fill="x", padx=_sp("l"), pady=(_sp("xs"), 0))
+    body = tk.Frame(frame, bg=bg)
+    body.pack(fill="x", padx=_sp("l"), pady=(_sp("s"), _sp("m")))
+    return frame, body
+
+
+def field(parent, row, label, var, width=24, col=0, label_font=None, bg=None):
+    """grid 布局的“标签 + 输入框”一行；col 支持一行放两组。"""
+    tk = _tk()
+    bg = tokens.CARD if bg is None else bg
+    font = (tokens.FONT_UI, tokens.FONT_CAPTION if label_font is None
+            else label_font)
+    tk.Label(parent, text=label, anchor="w", bg=bg, fg=tokens.MUTED,
+             font=font).grid(row=row, column=col * 2, sticky="w",
+                             pady=_sp("xs"))
+    entry = tk.Entry(parent, textvariable=var, width=width, bd=0,
+                     relief="flat", bg=tokens.SURFACE, fg=tokens.TEXT,
+                     insertbackground=tokens.TEXT, highlightthickness=1,
+                     highlightbackground=tokens.BORDER,
+                     highlightcolor=tokens.ACCENT,
+                     font=(tokens.FONT_UI, tokens.FONT_CAPTION))
+    entry.grid(row=row, column=col * 2 + 1, sticky="w",
+               padx=(_sp("l"), _sp("xxl") if col == 0 else 0),
+               pady=_sp("xs"), ipady=_sp("xs"))
+    return entry
+
+
+def toggle(parent, text, value_or_var, side="top", gap=None, bg=None,
+           font_size=None, selectcolor=None):
+    """开关（Checkbutton）。接受 bool 或 tk.BooleanVar。
+
+    - ``side="left"``：过滤弹窗用法，横排、右侧留 gap，**返回 BooleanVar**；
+    - ``side="top"``：设置页用法，竖排整行，**返回 Checkbutton**。
+    """
+    tk = _tk()
+    bg = tokens.CARD if bg is None else bg
+    var = (value_or_var if isinstance(value_or_var, tk.Variable)
+           else tk.BooleanVar(value=bool(value_or_var)))
+    if font_size is None:
+        font_size = tokens.FONT_BODY if side == "left" else tokens.FONT_CAPTION
+    options = {}
+    if selectcolor is not None:
+        options["selectcolor"] = selectcolor
+    elif side == "top":
+        options["selectcolor"] = bg
+    box = tk.Checkbutton(parent, text=text, variable=var, bg=bg,
+                         activebackground=bg, fg=tokens.TEXT, anchor="w",
+                         font=(tokens.FONT_UI, font_size), **options)
+    if side == "left":
+        box.pack(side="left",
+                 padx=(0, _sp("xl") if gap is None else gap))
+    else:
+        box.pack(fill="x", pady=_sp("xs"))
+    return var if side == "left" else box
+
+
+def banner(parent, text, kind="info", wraplength=None, bg=None):
+    """内联提示条：kind 只认 info / warn / danger，未知回落 info。
+
+    说明：``tokens`` 未定义 INFO，info 级用主色 ``ACCENT``（不新增令牌）。
+    """
+    tk = _tk()
+    kind = normalize_kind(kind)
+    bg = tokens.STATUS_BG if bg is None else bg
+    frame = tk.Frame(parent, bg=bg, highlightthickness=1,
+                     highlightbackground=tokens.BORDER)
+    body = banner_text(text)
+    if body:
+        options = {}
+        if wraplength:
+            options["wraplength"] = wraplength
+        tk.Label(frame, text=body, bg=bg,
+                 fg=getattr(tokens, _KIND_TOKEN[kind]), anchor="w",
+                 justify="left", font=(tokens.FONT_UI, tokens.FONT_CAPTION),
+                 **options).pack(fill="x", padx=_sp("m"), pady=_sp("s"))
+    return frame
