@@ -31,7 +31,7 @@ WARN = "#b26a00"          # 预留给 P6 内联提示（seg 降级 / 缓存过�
 DANGER = "#c0392b"        # 危险（卸载、删除、不可逆）
 
 # ---- 主题（0.7.2）：只换配色，不动排版 ------------------------------
-# 一套主题 = 一个主色 + 由它兑出来的底色；名字沿用洛雪音乐助手那一套。
+# 一套主题 = 一个主色 + 由它兑出来的底色；名字只是给人看的标签。
 # 运行中换色走 HelperUI._apply_theme_live()（改常量 + 遍历控件改色）。
 _PALETTE_KEYS = ("PAGE", "SURFACE", "CARD", "BORDER", "BORDER_STRONG",
                  "HOVER", "BUTTON_BG", "BUTTON_BG_ACTIVE", "SELECT",
@@ -86,7 +86,7 @@ def _derive(accent, deep=False):
     }
 
 
-# 名字 → 主色；None = 保留当前默认蓝。洛雪那批取 createThemes.js 的主色原值，
+# 名字 → 主色；None = 保留当前默认蓝。浅色主题直接用给定主色，
 # 深色主题只借主色，底子由 _derive(deep=True) 压出来。
 THEMES = {
     "default": None,
