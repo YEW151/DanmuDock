@@ -6,6 +6,7 @@
 ![python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![version](https://img.shields.io/badge/version-0.7.2-orange)
+[![build](https://github.com/YEW151/DanmuDock/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/YEW151/DanmuDock/actions/workflows/build.yml)
 
 ![DanmuDock 在 PotPlayer 上的效果](assets/potplayer_danmaku_demo.png)
 
@@ -52,7 +53,7 @@
 - **画质上限交给播放器**：弹幕坞只加弹幕、不碰视频链路；PotPlayer 挂 madVR 渲染 + LAV 解码后，缩放、色度与暗部过渡更干净，同一片源观感更接近上限（不改变分辨率/码率，组件需自行安装）。
 - **多播放器**：投屏和本地 PotPlayer 同时开着也互不顶掉，各自独立字幕/快照/搜索状态。
 - **可运维**：缓存目录可改、清理可多选、日志页、窗口尺寸记忆、托盘/菜单重启。
-- **关于页/更新检查**：版本、GitHub、启动时检查更新（默认关闭）、更新日志；只检查并提示，不静默安装。
+- **关于页/更新检查**：版本、GitHub、启动时检查更新（默认开）、更新日志；只检查并提示，不静默安装。
 
 ## 画质：弹幕之外，上限在 PotPlayer
 
@@ -147,7 +148,7 @@ core/            解析、搜索、弹幕、ASS、过滤、配置
 helper/          助手（tkinter UI、Win32 消息、多目标会话、本地 HTTP）
 macast_plugin/   Macast 独立渲染器（不覆盖官方 potplayer.py）
 packaging/       PyInstaller spec、安装/卸载、打包脚本
-tests/           417 项单测
+tests/           单测（`unittest`，CI 跑 3.12 / 3.14）
 docs/            使用手册、FAQ、架构取舍、状态契约、安装说明、版本计划
 userscript/      B 站页面一键导入
 assets/          图标、界面截图与流程图
