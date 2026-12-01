@@ -1,6 +1,6 @@
 # 安装与卸载
 
-> 适用于 0.6.2：构建与安装脚本已落地，**干净 Windows 机器验收尚未完成**；遇到问题请附日志提 Issue。
+> 安装包与脚本已落地；**干净 Windows 机器验收仍在补**。遇到问题请附日志提 Issue。
 
 ## 前置
 
@@ -12,7 +12,7 @@
 ## 安装（推荐：setup.exe）
 
 1. 关闭正在运行的 DanmuDock 助手和 PotPlayer。
-2. 双击 `DanmuDock-0.6.2-setup.exe`，点“开始安装”。
+2. 双击 Release 里的 `DanmuDock-*-setup.exe`，点“开始安装”。
 3. 退出并重启 Macast，在 Renderer 里选 `DanmuDock`。
 4. 双击桌面 DanmuDock（或开始菜单）。
 
@@ -21,7 +21,7 @@
 ## 安装（zip 便携方式）
 
 1. 启动一次 Macast，确认托盘图标出现。
-2. 解压 `DanmuDock-0.6.2-win64.zip`。
+2. 解压 Release 里的 `DanmuDock-*-win64.zip`。
 3. 双击 `install.bat`。它会：
    - 备份现有 `helper` 目录和 `macast_setting.json`；
    - 复制助手到 `%LOCALAPPDATA%\xfangfang\Macast\helper\`；

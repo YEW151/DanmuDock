@@ -1,6 +1,6 @@
 # DanmuDock 使用手册
 
-> 适用于 0.6.2。遇到手册没写的情况，请按 [FAQ](faq.md) 或提 Issue。
+> 适用于当前版本。遇到手册没写的情况，请按 [FAQ](faq.md) 或提 Issue。
 
 ## 1. 这是什么
 
@@ -16,7 +16,7 @@ DanmuDock 把 B 站弹幕挂到 PotPlayer 上。它支持两种播放：
 需要：Windows 10/11、Macast v0.7、PotPlayer 1.7.x。
 
 1. 先启动一次 Macast，确认托盘里有它。
-2. 运行 `DanmuDock-0.6.2-setup.exe`，点“开始安装”（或解压 zip 后双击 `install.bat`）。
+2. 运行 Release 里的 `DanmuDock-*-setup.exe`，点“开始安装”（或解压 zip 后双击 `install.bat`）。
 3. 安装器会：
    - 把助手放到 `%LOCALAPPDATA%\xfangfang\Macast\helper\`；
    - 把渲染器放到 `%LOCALAPPDATA%\xfangfang\Macast\renderer\`；

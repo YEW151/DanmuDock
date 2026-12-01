@@ -6,7 +6,7 @@
 
 - Python 3.12+（Windows 上 UI 需要 tkinter）。
 - 运行时只用标准库；新增第三方依赖前请先开 Issue 讨论。
-- 测试：`python -m unittest discover -s tests`（当前 342 项）。
+- 测试：`python -m unittest discover -s tests`。
 - 语法检查：`python -m py_compile bili_danmaku.py core/*.py helper/*.py macast_plugin/renderer/*.py`。
 
 ## 提交
