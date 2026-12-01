@@ -88,12 +88,19 @@ jobs:
             release/*.zip
             release/*-setup.exe
             release/SHA256SUMS.txt
+      - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          python tools/release_notes.py --version $ver --out release-notes.md
+          Get-Content release-notes.md
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release-notes.md
           files: |
             release/*.zip
             release/*-setup.exe
             release/SHA256SUMS.txt
-          generate_release_notes: true
