@@ -2,6 +2,19 @@
 
 本项目从 0.6.0 开始按 [Semantic Versioning](https://semver.org/) 和 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 记录。
 
+## [0.7.3] - 2026-12-02
+
+「文档与许可对齐」，无功能变更。
+
+### Changed
+- 安装/使用文档不再写死安装包文件名（`DanmuDock-*-setup.exe`），跟随当前 Release。
+- README 更新检查默认值统一为「默认开」，与程序一致；目录说明不再写死测试数。
+- 发布说明与主题注释去掉第三方配色来源的指称。
+
+### Fixed
+- 第三方许可表：CPython 版本改为 3.12、DanmuDock 版本跟随发布，与安装包内 `python312.dll` 一致。
+- FAQ 去掉过期的版本号；CONTRIBUTING 去掉会过期的测试数。
+
 ## [0.7.2] - 2026-12-01
 
 「界面收尾 + 外观主题」。

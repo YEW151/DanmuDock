@@ -5,7 +5,7 @@
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![version](https://img.shields.io/badge/version-0.7.2-orange)
+![version](https://img.shields.io/badge/version-0.7.3-orange)
 [![build](https://github.com/YEW151/DanmuDock/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/YEW151/DanmuDock/actions/workflows/build.yml)
 
 ![DanmuDock 在 PotPlayer 上的效果](assets/potplayer_danmaku_demo.png)
@@ -18,7 +18,7 @@
 
 [![Release](https://img.shields.io/github/v/release/YEW151/DanmuDock?label=release)](https://github.com/YEW151/DanmuDock/releases/latest)
 
-最新版 **v0.7.2**（Windows 10/11 x64）：
+最新版 **v0.7.3**（Windows 10/11 x64）：
 
 - [setup.exe](https://github.com/YEW151/DanmuDock/releases/latest)（推荐，单文件）
 - [win64.zip](https://github.com/YEW151/DanmuDock/releases/latest)（便携）
@@ -36,7 +36,7 @@
 ## 3 步开始
 
 1. 安装 [Macast](https://github.com/xfangfang/Macast) v0.7 和 PotPlayer。
-2. 运行 `DanmuDock-0.7.2-setup.exe`（或解压 `DanmuDock-0.7.2-win64.zip` 后运行 `install.bat`）；重启 Macast，在 Renderer 里选 `DanmuDock`。
+2. 运行 `DanmuDock-0.7.3-setup.exe`（或解压 `DanmuDock-0.7.3-win64.zip` 后运行 `install.bat`）；重启 Macast，在 Renderer 里选 `DanmuDock`。
 3. 手机投屏或双击本地视频 → 点播放器右边缘的“弹幕” → 搜片名/粘贴链接 → 点“加载”。
 
 详细步骤见 [使用手册](docs/guide.md)；遇到问题先看 [FAQ](docs/faq.md)。
@@ -98,6 +98,8 @@ Macast 渲染器（薄）──写 bili_state.json──▶ DanmuDock.exe
 
 ## 0.7.2 新功能
 
+> 0.7.3 只做文档与许可口径对齐，无功能变更。
+
 - **外观主题**：设置 → 外观，20 套浅色/深色配色，点色块即时换、保存后保留；换色不丢当前搜索与选中行。
 - **相似弹幕合并 / 导出 ASS**：过滤弹窗可合并相似滚动弹幕；主菜单按当前规则导出 `.ass`，投递失败时手动挂载。
 - **主面板 master-detail**：结果/选集分段常驻，右栏固定宽度显示加载状态和已选弹幕。
@@ -133,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Clean
 powershell -ExecutionPolicy Bypass -File packaging\package.ps1
 ```
 
-产物：`release/DanmuDock-0.7.2-setup.exe`（推荐，单文件）、`release/DanmuDock-0.7.2-win64.zip`（便携）与 `release/SHA256SUMS.txt`（校验和）。
+产物：`release/DanmuDock-0.7.3-setup.exe`（推荐，单文件）、`release/DanmuDock-0.7.3-win64.zip`（便携）与 `release/SHA256SUMS.txt`（校验和）。
 
 环境自检（装完不放心就先跑这个）：
 

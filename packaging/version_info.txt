@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(0, 7, 2, 0),
-    prodvers=(0, 7, 2, 0),
+    filevers=(0, 7, 3, 0),
+    prodvers=(0, 7, 3, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -14,13 +14,13 @@ VSVersionInfo(
       StringTable('040904B0', [
         StringStruct('CompanyName', 'YEW151'),
         StringStruct('FileDescription', 'DanmuDock Helper'),
-        StringStruct('FileVersion', '0.7.2'),
+        StringStruct('FileVersion', '0.7.3'),
         StringStruct('InternalName', 'DanmuDock'),
         StringStruct('LegalCopyright', 'Copyright (c) 2026 YEW151'),
         StringStruct('Comments', 'Made by YEW151 - https://github.com/YEW151'),
         StringStruct('OriginalFilename', 'DanmuDock.exe'),
         StringStruct('ProductName', 'DanmuDock'),
-        StringStruct('ProductVersion', '0.7.2')
+        StringStruct('ProductVersion', '0.7.3')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
