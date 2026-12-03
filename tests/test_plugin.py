@@ -155,9 +155,22 @@ class PluginTest(unittest.TestCase):
     def state(self):
         return json.loads((self.dir / "bili_state.json").read_text(encoding="utf-8"))
 
-    def wait_state(self, status):
-        ok = wait_for(lambda: (self.dir / "bili_state.json").exists()
-                      and self.state().get("status") == status)
+    def wait_state(self, status, timeout=5.0):
+        def matched():
+            # 写盘与读取存在竞态：文件刚写一半时读取会抛 JSONDecodeError，
+            # 这属于"还没好"，不是"坏了"，继续轮询即可。
+            try:
+                return (self.dir / "bili_state.json").exists() \
+                    and self.state().get("status") == status
+            except (OSError, ValueError):
+                return False
+
+        ok = wait_for(matched, timeout=timeout)
+        if not ok:
+            # 兜底：状态可能恰好在超时瞬间落盘（高负载机器上实测 2s 不够），
+            # 再确认一次，避免把"慢"误判成"没到"。
+            time.sleep(0.2)
+            ok = matched()
         self.assertTrue(ok, "state never became %r: %r" % (
             status, self.state() if (self.dir / "bili_state.json").exists() else None))
         return self.state()
