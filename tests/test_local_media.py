@@ -67,6 +67,14 @@ class LocalMediaTest(unittest.TestCase):
         self.assertEqual(search_keyword("a" * 40), "a" * 30)
         self.assertEqual(search_keyword(""), "")
 
+    def test_bracket_only_filename_is_recognized(self):
+        """整个文件名都在括号里时不能把片名删空（2026-12-19 实机窗口标题）。"""
+        title = "【2026-12-11】【历史调研室112】.mp4 - PotPlayer"
+        media = parse_window_title(4300, 1183054, title)
+        self.assertIsNotNone(media)
+        self.assertEqual(media.stem, "2026-12-11 历史调研室112")
+        self.assertEqual(search_keyword(media.stem), "历史调研室112")
+
     def test_real_local_file_end_to_end(self):
         """22:20 用户机器上真实在放的文件（窗口标题实测）。"""
         title = ("2026-11-11不抵抗是谁的责任？蒋介石为何坚持攘外必先安内？"

@@ -26,6 +26,7 @@ MEDIA_EXTS = {
 
 # 方括号/圆括号/【】里的东西多是字幕组、画质、语言标记，整个丢掉。
 _BRACKETS = re.compile(r"[\[\(（【][^\]\)）】]{0,80}[\]\)）】]")
+_BRACKET_CHARS = re.compile(r"[\[\(（【】\)）\]]")
 _SPACES = re.compile(r"\s+")
 
 # 单独出现时纯属画质/编码噪音的词（不区分大小写）。
@@ -78,12 +79,8 @@ def media_name(title: str) -> str | None:
     return name
 
 
-def clean_media_name(name: str) -> str:
-    """文件名 → 片名：去扩展名、括号内容、画质词，分隔符归一成空格。"""
-    base = os.path.splitext(str(name or ""))[0]
-    for _ in range(2):                     # 允许一层嵌套括号
-        base = _BRACKETS.sub(" ", base)
-    base = base.replace("_", " ").replace(".", " ").replace("\u3000", " ")
+def _clean_tokens(text: str) -> str:
+    base = text.replace("_", " ").replace(".", " ").replace("\u3000", " ")
     base = _SPACES.sub(" ", base).strip(" -–—·_")
     tokens = []
     for token in base.split(" "):
@@ -91,6 +88,20 @@ def clean_media_name(name: str) -> str:
             continue
         tokens.append(token)
     return " ".join(tokens).strip(" -–—·_")
+
+
+def clean_media_name(name: str) -> str:
+    """文件名 → 片名：去扩展名、括号内容、画质词，分隔符归一成空格。"""
+    raw = os.path.splitext(str(name or ""))[0]
+    base = raw
+    for _ in range(2):                     # 允许一层嵌套括号
+        base = _BRACKETS.sub(" ", base)
+    cleaned = _clean_tokens(base)
+    if cleaned:
+        return cleaned
+    # 整个文件名都在括号里（如 【2026-12-11】【历史调研室112】.mp4）：
+    # 不能把括号内容连片名一起删空，退回去只用括号里的内容。
+    return _clean_tokens(_BRACKET_CHARS.sub(" ", raw))
 
 
 _DATE_PREFIX = re.compile(r"^\d{4}[-._\s]\d{1,2}[-._\s]\d{1,2}[\s\-_.]*")
